@@ -337,6 +337,14 @@ way when sounds are added or deliberately changed, and bump the folder name
   community; no sound-by-sound verdict was given. `purr`, `babble` and
   `stairs` were measured from the noisiest part of the reference and are the
   least certain.
+- **FINAL (2026-11-25, after hearing the room + brighter top in `exact/ours`):
+  "We have reached finality! We will keep the voices exactly like that."** The
+  voice - defaults life 1, grit 1, legato 1, warmth 0.4, room 0.07, body 1,
+  air 1, and every recipe as of this commit - is frozen. Do not change how any
+  existing sound renders unless the user asks. `samples/v4` was re-rendered
+  from scratch and verified byte-identical (146 files), so it has exactly the
+  quality heard in `exact/ours`. New sounds may be added; they must use the same
+  voices and finishing.
 - Exact folder, first listen (2026-11-25): "Wow. Ours sound pretty much exact
   now. Just ... a bit more thin ... like played through a speaker with less
   rounded-full sound. We are really almost there." Answered with the measured
@@ -355,9 +363,9 @@ way when sounds are added or deliberately changed, and bump the folder name
 
 ## Open items
 
-- **Next:** get the user's ear verdict on v4 (low second voice, shimmer, new
-  sounds) and their clip-by-clip feedback from the private `exact/` folder;
-  then fix the voices accordingly. Movement sounds and the 12 s emote
+- **Next:** the voice is final (see verdicts). What remains is optional: more
+  sounds or moods on request, stage 2 (live on the robot), a licence, making
+  the repository public. Movement sounds and the 12 s emote
   performance are out of scope by the user's decision (2026-11-25).
 - Still to do from the clean reference kit (74 clips; 47 voice clips were all
   looked at, the recipes above cover their recurring elements):
