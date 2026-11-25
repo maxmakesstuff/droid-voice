@@ -13,7 +13,7 @@ each is set by the Voice's character knobs (life, grit, legato).
 """
 import numpy as np
 
-from .dsp import SR, Line, breathe, drift, env, n, osc, punch, ring_over, saturate, tone, wander
+from .dsp import SR, Line, breathe, drift, env, fm, n, osc, punch, ring_over, saturate, tone, wander
 
 
 def _jit(v, pct):
@@ -302,6 +302,19 @@ def sweep(v, ms=400.0):
     return y * np.interp(np.linspace(0.0, 1.0, len(y)), [0.0, 0.5, 0.75, 1.0], [1.0, 0.9, 0.6, 0.55])
 
 
+# ---- the second voice ---------------------------------------------------------
+def _under(v, points, ms, amp=1.0, level=0.63, r=20.0, ring=0.0):
+    """The low second voice under a whistled note: a soft, nearly pure tone about
+    three octaves below it (an eighth of its pitch; under lower notes it stays
+    around 200 Hz). In the real voice it is almost as loud as the whistle, which
+    is a large part of why that voice sounds full. The body knob sets its level."""
+    top = max(f for _, f in points)
+    div = 8.0 if top > 1700.0 else 6.8
+    y = tone(v, [(u, f / div) for u, f in points], ms, level * amp, h=(1.0, 0.04), a=10.0, r=r, drive=0.4,
+             ring=ring, kick=0.2)
+    return min(v.body, 2.0) * y
+
+
 # ---- tune: the whistled signature phrase -------------------------------------
 def tune(v, tempo=1.0, lead=None, tail=None):
     """A whistled little phrase: a few short notes on one pitch, a quick slide up,
@@ -315,8 +328,10 @@ def tune(v, tempo=1.0, lead=None, tail=None):
 
     def note(pts, ms, amp, gap, r=18.0):
         ms, gap = ms / tempo, gap / tempo
-        line.add(tone(v, [(u, f * j) for u, f in pts], ms, amp, h=(1.0, 0.07, 0.02), a=6.0, r=r,
-                      drive=0.8, ring=min(gap * 0.8, 28.0)), advance_ms=ms)
+        pts = [(u, f * j) for u, f in pts]
+        ring = min(gap * 0.8, 28.0)
+        y = tone(v, pts, ms, amp, h=(1.0, 0.07, 0.02), a=6.0, r=r, drive=0.8, ring=ring)
+        line.add(y + _under(v, pts, ms, amp, r=r, ring=ring), advance_ms=ms)
         line.rest(gap)
 
     if lead == "high":
@@ -353,10 +368,11 @@ def _tremble(v, N, rate, depth, fade_ms=None):
     return 1.0 - d * (0.5 - 0.5 * np.cos(2.0 * np.pi * rate * t + v.uniform(0.0, 6.28)))
 
 
-def arch(v, big=True, hum=True, amp=1.0):
+def arch(v, big=True, hum=True, amp=1.0, tail=None):
     """A whistle that shoots up and comes straight back down - 'whee'. The big
-    one reaches 3.1 kHz, the small one 2.3 kHz and lingers at the top. A low hum
-    that shivers at first sits underneath (`hum`)."""
+    one reaches 3.1 kHz, the small one 2.3 kHz and lingers at the top. The low
+    second voice sits underneath (`hum`; the body knob sets how loud), and on the
+    way down a short buzzing block may join in (`tail`; left to chance when None)."""
     j = _jit(v, 4)
     if big:
         pts = [(0.0, 1230), (0.2, 1560), (0.48, 3110), (0.55, 3000), (0.9, 1620), (1.0, 1600)]
@@ -368,13 +384,19 @@ def arch(v, big=True, hum=True, amp=1.0):
     # the top is the quiet part: loud highs sting
     u = np.linspace(0.0, 1.0, len(y))
     y = y * np.interp(u, [0.0, 0.3, 0.5, 0.75, 1.0], [0.8, 1.0, 0.6, 1.0, 0.7])
-    if not hum:
-        return y
     k = _jit(v, 4)
-    low = tone(v, [(0.0, 350 * k), (0.25, 390 * k), (0.7, 430 * k), (1.0, 480 * k)], ms + 25.0, 0.8 * amp,
-               h=(1.0, 0.05), a=20.0, r=50.0, drive=0.6, kick=0.2)
-    low = low * _tremble(v, len(low), v.uniform(70.0, 90.0), 0.9, fade_ms=110.0)
-    return Line().add(low, advance_ms=12.0).add(y).out()
+    low = tone(v, [(0.0, 205 * k), (0.2, 335 * k), (0.45, 370 * k), (0.62, 290 * k), (0.75, 420 * k), (1.0, 495 * k)],
+               ms + 25.0, 0.7 * amp, h=(1.0, 0.05), a=20.0, r=50.0, drive=0.6, kick=0.2)
+    low = low * _tremble(v, len(low), v.uniform(70.0, 90.0), 0.5, fade_ms=110.0)
+    block = _burr_block(v, 110.0 * _jit(v, 10), 0.5 * amp, centre=2240.0 * k)
+    with_tail = (v.random() < 0.45) if tail is None else tail
+    line = Line()
+    if hum:
+        line.add(min(v.body, 2.0) * low, advance_ms=12.0)
+    line.add(y, advance_ms=ms * 0.58)
+    if with_tail and big:
+        line.add(block)
+    return line.out()
 
 
 # ---- hoot and ping: the low voice ---------------------------------------------
@@ -555,6 +577,196 @@ def scanner(v, seconds=3.6, loop=False):
     return y / max(np.abs(y).max(), 1e-9)
 
 
+# ---- burr: a flat, buzzing block of sound ---------------------------------------
+def _burr_block(v, ms, amp=1.0, centre=2140.0):
+    """The block itself: one tone around 2.1 kHz shaken 137-159 times a second so
+    hard that it spreads into an even band from about 1.2 to 3.1 kHz. It switches
+    on and off sharply."""
+    return fm(v, [(0.0, centre), (1.0, centre)], ms, v.uniform(137.0, 159.0), 6.0, amp, ratio=False,
+              a=4.0, r=9.0, drive=0.3, kick=0.1)
+
+
+def burr(v, ms=None, amp=1.0):
+    """One buzzing block ('brrt') with the low voice sliding up underneath."""
+    ms = v.uniform(90.0, 135.0) if ms is None else ms
+    j = _jit(v, 4)
+    low = tone(v, [(0.0, 380 * j), (1.0, 470 * j)], ms + 15.0, 0.6 * amp, h=(1.0, 0.05), a=8.0, r=20.0, drive=0.5,
+               kick=0.2)
+    return Line().add(min(v.body, 2.0) * low, advance_ms=0.0).add(_burr_block(v, ms, amp, 2140.0 * j)).out()
+
+
+def burrs(v, reps=4, period=200.0):
+    """A cheer: a short bright note, then a buzzing block - `reps` times, with the
+    low voice climbing under each pair. 'pi-BRRT pi-BRRT'."""
+    line = Line()
+    for _ in range(max(1, int(reps))):
+        j = _jit(v, 3)
+        start = line.pos
+        low = tone(v, [(0.0, 330 * j), (0.5, 380 * j), (1.0, 450 * j)], period * 0.95, 0.6, h=(1.0, 0.05),
+                   a=10.0, r=25.0, drive=0.5, kick=0.2)
+        line.add(min(v.body, 2.0) * low, advance_ms=0.0)
+        line.pos = start + n(v.uniform(18.0, 30.0))
+        line.add(fm(v, [(0.0, 2960 * j), (1.0, 3000 * j)], v.uniform(55.0, 70.0), 0.105, 0.5, 0.45, a=6.0, r=14.0))
+        line.add(_burr_block(v, v.uniform(85.0, 110.0), 1.0, 2140.0 * j))
+        line.pos = start + n(period * _jit(v, 4))
+    return line.out()
+
+
+# ---- sing, moan, wow: the rich voice ---------------------------------------------
+def sing(v, f0=1035.0, ms=700.0, amp=1.0, fall=1.0, ratio=0.4, index=2.0):
+    """A held, rich 'aah': a note with a second tone at four tenths of its pitch
+    woven in, which gives a hollow, vowel-like colour. `fall` lets it sink."""
+    j = _jit(v, 3)
+    pts = [(0.0, f0 * j * 1.03), (0.08, f0 * j), (0.6, f0 * j * (1.0 + fall) / 2.0 * v.uniform(0.99, 1.01)), (1.0, f0 * j * fall)]
+    return fm(v, pts, ms, ratio, index, amp, a=14.0, r=60.0, drive=0.5)
+
+
+def sing_call(v):
+    """A short 'ah', a breath, then a long held 'aaah'."""
+    j = _jit(v, 3)
+    first = sing(v, 1130.0 * j, v.uniform(130, 170), 0.85, fall=0.96)
+    return Line().add(first).rest(v.uniform(160, 210)).add(sing(v, 1035.0 * j, v.uniform(620, 760))).out()
+
+
+def moan(v):
+    """A sinking, worried 'oooh' (970 down to about 400 Hz) and a small low hum
+    after it."""
+    j = _jit(v, 4)
+    fall = fm(v, [(0.0, 975 * j), (0.2, 830 * j), (0.4, 620 * j), (0.65, 465 * j), (1.0, 330 * j)],
+              v.uniform(560, 660), 0.42, [(0.0, 1.0), (0.3, 0.5), (1.0, 0.15)], 1.0, a=16.0, r=90.0, drive=0.3,
+              shape=[(0.0, 0.8), (0.4, 1.0), (1.0, 0.45)])
+    hum = tone(v, [(0.0, 345 * j), (0.25, 420 * j), (0.6, 420 * j), (1.0, 330 * j)], v.uniform(300, 380), 0.55,
+               h=(1.0, 0.05), a=30.0, r=90.0, drive=0.3, kick=0.1)
+    return Line().add(fall).rest(v.uniform(150, 240)).add(hum).out()
+
+
+def wow(v, ms=1400.0):
+    """One long, amazed 'woooOOOooow': a deep note that climbs two octaves and
+    comes back, with a bright overtone riding high above it."""
+    j = _jit(v, 4)
+    pos = np.linspace(0.0, 1.0, 41)                 # a smooth hill: 40 Hz at the ends, 805 Hz at the top
+    pts = list(zip(pos, 805.0 * j * np.exp(-3.0 * ((pos - 0.46) / 0.5) ** 2)))
+    y = tone(v, pts, ms * _jit(v, 8), 1.0, h=(0.55, 0.15, 0.15, 0.15, 0.15, 0.15, 0.2, 0.6, 0.06, 0.04, 0.03),
+             a=120.0, r=200.0, drive=0.3, kick=0.0)
+    u = np.linspace(0.0, 1.0, len(y))
+    return y * np.interp(u, [0.0, 0.2, 0.46, 0.8, 1.0], [0.2, 0.6, 1.0, 0.55, 0.15])
+
+
+# ---- swoop, pew, tumble, zips: fast figures ---------------------------------------
+def swoop(v, reps=2, period=365.0):
+    """A whistle that shoots right up out of hearing and drops back in
+    ('wheeep'), `reps` times. The top is kept quiet."""
+    line = Line()
+    for _ in range(max(1, int(reps))):
+        j = _jit(v, 4)
+        start = line.pos
+        up = tone(v, [(0.0, 2640 * j), (0.12, 3660 * j), (0.4, 5500 * j), (0.7, 7800 * j), (1.0, 9900 * j)],
+                  95.0, 0.6, h=(1.0, 0.0), a=6.0, r=18.0, drive=0.3)
+        up = up * np.interp(np.linspace(0.0, 1.0, len(up)), [0.0, 0.3, 1.0], [1.0, 0.7, 0.22])
+        low_up = tone(v, [(0.0, 445 * j), (1.0, 660 * j)], 95.0, 0.6, h=(1.0, 0.05), a=8.0, r=20.0, drive=0.5, kick=0.2)
+        down = tone(v, [(0.0, 6700 * j), (0.25, 4550 * j), (0.5, 3200 * j), (0.72, 2400 * j), (1.0, 2370 * j)],
+                    115.0, 0.6, h=(1.0, 0.0), a=8.0, r=30.0, drive=0.3)
+        down = down * np.interp(np.linspace(0.0, 1.0, len(down)), [0.0, 0.4, 1.0], [0.35, 0.9, 1.0])
+        low_down = tone(v, [(0.0, 600 * j), (0.5, 410 * j), (1.0, 215 * j)], 85.0, 0.6, h=(1.0, 0.05), a=8.0, r=25.0,
+                        drive=0.5, kick=0.2)
+        body = min(v.body, 2.0)
+        line.add(body * low_up, advance_ms=0.0).add(up)
+        line.pos = start + n(180.0)
+        line.add(body * low_down, advance_ms=0.0).add(down)
+        line.pos = start + n(period * _jit(v, 4))
+    return line.out()
+
+
+def pew(v, n_stutter=None):
+    """A bored 'peeeeew': a high note that jumps on and slowly sinks and fades,
+    drops away, and ends in a stutter of small notes - 'di-di-di-di-di'."""
+    j = _jit(v, 3)
+    hold = fm(v, [(0.0, 1560 * j), (0.05, 2495 * j), (0.5, 2260 * j), (1.0, 2050 * j)], v.uniform(620, 720), 143.0,
+              0.12, 1.0, ratio=False, a=6.0, r=80.0, drive=0.15, shape=[(0.0, 1.0), (0.6, 0.7), (1.0, 0.12)])
+    # two faint side notes that sink faster than the main one give the note its depth
+    hold_ms = len(hold) * 1000.0 / SR
+    over = tone(v, [(0.0, 5000 * j), (0.3, 4000 * j), (1.0, 3000 * j)], hold_ms, 0.1, h=(1.0, 0.0), a=20.0, r=200.0,
+                drive=0.2, kick=0.0)
+    under = tone(v, [(0.0, 1000 * j), (0.3, 850 * j), (1.0, 750 * j)], hold_ms, 0.12, h=(1.0, 0.0), a=20.0, r=200.0,
+                 drive=0.2, kick=0.0)
+    m = min(len(hold), len(over), len(under))
+    hold = hold[:m] + over[:m] + min(v.body, 2.0) * under[:m]
+    drop_pts = [(0.0, 1820 * j), (0.25, 1570 * j), (0.5, 1400 * j), (0.75, 1345 * j), (1.0, 1410 * j)]
+    drop = tone(v, drop_pts, 190.0, 0.8, h=(1.0, 0.05), a=8.0, r=20.0, drive=0.3, ring=20.0)
+    line = Line().add(hold).rest(v.uniform(15, 35)).add(drop + _under(v, drop_pts, 190.0, 0.8, 0.5, ring=20.0),
+                                                        advance_ms=190.0)
+    line.rest(v.uniform(40, 60))
+    count = int(v.integers(5, 9)) if n_stutter is None else max(1, int(n_stutter))
+    for i in range(count):
+        pts = [(0.0, 1470 * j), (1.0, 1385 * j)]
+        ms, amp = v.uniform(40, 52), v.uniform(0.45, 0.8)
+        y = tone(v, pts, ms, amp, h=(1.0, 0.06), a=5.0, r=14.0, drive=0.3, ring=18.0)
+        line.add(y + _under(v, [(u, f * 0.76) for u, f in pts], ms, amp, 0.7, r=14.0, ring=18.0), advance_ms=ms)
+        line.rest(v.uniform(28, 38))
+    return line.out()
+
+
+def tumble(v):
+    """A worried note high up that then tumbles down a staircase of tiny steps."""
+    j = _jit(v, 3)
+    pre = tone(v, [(0.0, 1935 * j), (1.0, 1990 * j)], v.uniform(55, 75), 0.3, h=(1.0, 0.05), a=8.0, r=15.0, drive=0.5)
+    top = fm(v, [(0.0, 3160 * j), (0.3, 3110 * j), (1.0, 3055 * j)], v.uniform(170, 210), 0.105, 1.0, 0.75,
+             a=10.0, r=12.0, drive=0.4, ring=15.0)
+    steps = int(v.integers(11, 15))
+    hz = 2880.0 * j * (1075.0 / 2880.0) ** (np.arange(steps) / (steps - 1.0))
+    hz = hz * (1.0 + v.uniform(-0.015, 0.015, steps))
+    pos = np.repeat(np.arange(steps + 1) / float(steps), 2)[1:-1]
+    stair = fm(v, list(zip(pos, np.repeat(hz, 2))), steps * v.uniform(26.0, 31.0), 0.105, 1.0, 0.8, a=5.0, r=40.0,
+               drive=0.4, shape=[(0.0, 1.0), (0.5, 0.75), (1.0, 0.15)])
+    return Line().add(pre).rest(v.uniform(60, 90)).add(top, advance_ms=len(top) * 1000.0 / SR - 15.0).add(stair).out()
+
+
+def zips(v):
+    """An angry start: two very quick rising flicks, then a low note that buzzes
+    ('zi-zi-BRRR')."""
+    j = _jit(v, 4)
+    a = tone(v, [(0.0, 1390 * j), (1.0, 1660 * j)], 32.0, 0.35, h=(1.0, 0.1), a=4.0, r=8.0, drive=2.0)
+    b = tone(v, [(0.0, 586 * j), (1.0, 855 * j)], 34.0, 0.5, h=(1.0, 0.1), a=4.0, r=8.0, drive=2.0)
+    c = fm(v, [(0.0, 440 * j), (0.15, 585 * j), (1.0, 602 * j)], v.uniform(140, 190), 50.0, 0.9, 1.0, ratio=False,
+           a=6.0, r=20.0, drive=2.6)
+    return Line().add(a).add(b).add(c).out()
+
+
+# ---- ticks and rattle: the percussion ----------------------------------------------
+def _tick(v, f0, f1, ms=60.0, amp=1.0):
+    """A soft 'tok': a low note that jumps and dies at once, opened by a click."""
+    N = n(ms)
+    y = tone(v, [(0.0, f0), (1.0, f1)], ms, 1.0, h=(1.0, 0.12, 0.05), a=2.0, r=20.0, drive=0.9, kick=0.6)
+    y = y * np.exp(-np.arange(len(y)) / n(ms * 0.4))
+    C = n(9.0)
+    click = v.tex.normal(0.0, 1.0, C) * np.exp(-np.arange(C) / n(2.5))
+    click = np.convolve(click, np.ones(8) / 8.0, mode="same")
+    y[:C] += 0.12 * min(v.grit, 2.0) * click / max(np.abs(click).max(), 1e-9)
+    return amp * y[:N] / max(np.abs(y).max(), 1e-9)
+
+
+def ticks(v, reps=4, period=190.0):
+    """`reps` soft wooden 'tok's, each on a different low pitch - a happy little
+    drum."""
+    line = Line()
+    for _ in range(max(1, int(reps))):
+        f0 = float(v.choice([295.0, 330.0, 400.0, 530.0])) * _jit(v, 4)
+        f1 = f0 * (v.uniform(1.5, 1.85) if f0 < 480.0 else v.uniform(0.85, 0.95))
+        line.add(_tick(v, f0, f1, 120.0, v.uniform(0.8, 1.0)), advance_ms=period * _jit(v, 8))
+    return line.out()
+
+
+def rattle(v, reps=5, period=62.0):
+    """A fast, low 'drrrr' - `reps` pulses at one pitch; the last one bends up."""
+    j = _jit(v, 4)
+    line = Line()
+    reps = max(2, int(reps))
+    for i in range(reps):
+        end = 375.0 if i == reps - 1 else 272.0
+        line.add(_tick(v, 258 * j, end * j, 46.0, v.uniform(0.85, 1.0)), advance_ms=period * _jit(v, 3))
+    return line.out()
+
+
 # name -> a ready-to-audition version of each block
 BLOCKS = {
     "chatter": lambda v: chatter(v, 10),
@@ -574,4 +786,14 @@ BLOCKS = {
     "babble": babble,
     "stairs": stairs,
     "scanner": scanner,
+    "burr": lambda v: burrs(v, 4),
+    "sing": sing_call,
+    "moan": moan,
+    "wow": wow,
+    "swoop": swoop,
+    "pew": pew,
+    "tumble": tumble,
+    "zips": zips,
+    "ticks": ticks,
+    "rattle": rattle,
 }

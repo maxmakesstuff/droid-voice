@@ -277,3 +277,58 @@ sound. As before: only numbers were taken, no audio.
 New moods: `whistle`, `trot`, `grumble`, `babble`, `scan` (see the README).
 The low notes are kept nearly pure (little overdrive): in the reference they
 have no audible overtones.
+
+
+## Addendum 2026-11-25 (b): clean references - how the voice is really made
+
+Clean recordings of the original voice became available (kept outside the
+repository; only numbers were taken). They settle what the noisy references
+could not show.
+
+**1. The rich sounds are FM: one tone bending another.** Their overtones are
+not a harmonic series but carrier plus/minus multiples of a modulator:
+
+| Sound | Carrier | Modulator | Index (about) |
+|---|---|---|---|
+| held "aah" | 1031 Hz | 414 Hz (0.4 x carrier) | 1.5-2 |
+| sinking "oooh" | 975 to 330 Hz | 0.42 x carrier | 1.0 falling to 0.15 |
+| buzzing block | ~2140 Hz | 137-159 Hz, fixed | ~6 (an even band 1.2-3.1 kHz, sharp edges, nearly constant loudness - not a click train) |
+| tumbling note | 3110 Hz, then steps | 0.105 x carrier | ~1 |
+| bored "peeew" | 2495 sinking to 2050 Hz | 143 Hz, fixed | ~0.12 |
+| angry low buzz | 440 to 600 Hz | 50 Hz, fixed | ~0.9, heavily overdriven |
+| chatter (unchanged) | 1.1-1.4 kHz and 3.8-4.7 kHz | ~158 Hz | as before |
+
+`dsp.fm()` is the primitive for all of them.
+
+**2. A low second voice hums under the whistles.** Under a 1967 Hz note sits a
+248 Hz tone only about 4 dB quieter (ratio about 8); under notes around 1.4 kHz
+it sits near 205 Hz (ratio about 6.8); under the stutter of the "peeew" at
+158 Hz. It follows the whistle's contour. `blocks._under()` adds it; the new
+`body` knob sets its level (0 = the thinner voice of v3).
+
+**3. The whistled phrase, the chatter and the "whee" were confirmed** to within
+a few Hz of what the noisy reference had given (e.g. notes at 1975 Hz, the slide
+1359 to 2496 Hz, the fall 2689 to 2191 Hz). The low hum under the "whee" was
+corrected to the clean measurement (205 rising to ~370, dipping, then to ~495 Hz)
+and a buzzing block may now join its descent, as in the reference.
+
+**New blocks** (numbers are in `blocks.py`): `burr`/`burrs` (bright 2960 Hz
+note, then a block, low voice 330 to 450 Hz under each pair, one pair per
+200 ms), `sing`, `moan`, `wow` (a note climbing along a smooth hill from 40 to
+805 Hz and back over 1.4 s, its 8th overtone the brightest line), `swoop`
+(2.6 to 9.9 kHz in 95 ms and back down from 6.7 to 2.4 kHz, low voice 445 to
+660 Hz and 600 to 215 Hz), `pew` (with 5-8 stutter notes at 1470 to 1385 Hz,
+each ~45 ms, ~78 ms apart), `tumble` (11-14 steps of ~28 ms from 2880 down to
+1075 Hz), `zips` (1390 to 1660 Hz and 586 to 855 Hz in ~32 ms each, then the
+buzzing low note), `ticks` (soft low "tok"s, one per ~190 ms), `rattle` (258 Hz
+pulses every 62 ms). **New moods:** `angry`, `bored`, `worried`, `amazed`,
+`cheer`, `play`.
+
+**Deliberately left out, for the ears:** the originals carry a faint shimmer at
+8-10 kHz over many sounds and bright accents up to 10 kHz. The synthesizer keeps
+the top quiet (the `swoop` fades as it rises).
+
+**Not built yet:** the movement sounds (footsteps, jump, land, scuff, slide -
+mechanical noise, a different kind of synthesis; a real robot makes its own),
+and the twelve-second emote performance (it is made of the blocks above:
+stepped chatter, a five-step rising sweep, falling "pew"s, a final "whee").

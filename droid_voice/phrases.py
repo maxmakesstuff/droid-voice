@@ -164,8 +164,78 @@ def scan(v, energy):
     return cat(B.pings(v, _count(v, 2, 4, energy), 850.0 / t), sil(v.uniform(250, 400) / t), B.stairs(v, t))
 
 
+def angry(v, energy):
+    """Quick rising flicks into a buzzing low note, then a rattle or a clipped
+    whistle - cross, and saying so."""
+    t = _tempo(energy)
+    parts = [B.zips(v), sil(v.uniform(30, 60) / t)]
+    roll = v.random()
+    if roll < 0.4:
+        parts.append(B.rattle(v, _count(v, 4, 7, energy), 62.0 / t))
+    elif roll < 0.8:
+        parts.append(B.tune(v, t, lead="high", tail=False))
+    else:
+        parts += [B.burr(v), sil(v.uniform(40, 70) / t), B.rattle(v, 4, 62.0 / t)]
+    if v.random() < 0.25 + 0.4 * energy:
+        parts += [sil(v.uniform(50, 90) / t), B.zips(v)]
+    return cat(*parts)
+
+
+def bored(v, energy):
+    """A long 'peeew' that peters out in a stutter, or a held, hollow 'aaah'."""
+    if v.random() < 0.55:
+        return B.pew(v, _count(v, 5, 8, energy))
+    parts = [B.sing_call(v)]
+    if v.random() < 0.4:
+        parts += [sil(v.uniform(120, 200)), B.hoot(v, 0.7)]
+    return cat(*parts)
+
+
+def worried(v, energy):
+    """A sinking 'oooh', or a high note that tumbles down a staircase."""
+    t = _tempo(energy)
+    roll = v.random()
+    if roll < 0.4:
+        return B.moan(v)
+    if roll < 0.75:
+        return cat(B.tumble(v), sil(v.uniform(120, 200) / t), B.hoot(v, 0.6))
+    j = v.uniform(0.96, 1.04)
+    return cat(B.hoot(v, 0.7), sil(v.uniform(250, 350) / t),
+               B.sing(v, 880.0 * j, v.uniform(620, 740) / t, fall=0.76, index=0.5))
+
+
+def amazed(v, energy):
+    """One long 'woooOOOooow'; when lively, a swoop first."""
+    t = _tempo(energy)
+    if v.random() < 0.2 + 0.4 * energy:
+        return cat(B.swoop(v, 1), sil(v.uniform(80, 140) / t), B.wow(v, 1400.0 / t))
+    return B.wow(v, 1400.0 / t)
+
+
+def cheer(v, energy):
+    """'pi-BRRT pi-BRRT' - buzzing blocks under bright notes, often rounded off
+    with a 'whee' or a few happy 'tok's."""
+    t = _tempo(energy)
+    parts = [B.burrs(v, _count(v, 2, 5, energy), 200.0 / t)]
+    roll = v.random()
+    if roll < 0.35:
+        parts += [sil(v.uniform(60, 110) / t), B.arch(v, tail=True)]
+    elif roll < 0.7:
+        parts += [sil(v.uniform(60, 110) / t), B.ticks(v, int(v.integers(3, 5)), 190.0 / t)]
+    return cat(*parts)
+
+
+def play(v, energy):
+    """A buzz, a hoot and two swoops - 'come on, play with me'."""
+    t = _tempo(energy)
+    parts = [B.burr(v), sil(v.uniform(200, 300) / t), B.hoot(v), sil(v.uniform(120, 200) / t),
+             B.swoop(v, 1 + int(v.random() < 0.4 + 0.4 * energy), 365.0 / t)]
+    return cat(*parts)
+
+
 MOODS = {
     "happy": happy, "hello": hello, "curious": curious, "excited": excited, "sad": sad,
     "beatbox": beatbox, "alert": alert, "yes": yes, "no": no,
     "whistle": whistle, "trot": trot, "grumble": grumble, "babble": babble, "scan": scan,
+    "angry": angry, "bored": bored, "worried": worried, "amazed": amazed, "cheer": cheer, "play": play,
 }

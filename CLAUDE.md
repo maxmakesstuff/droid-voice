@@ -7,7 +7,7 @@ came from. Read it fully before changing any sound.
 
 `droid-voice` is a synthesizer that gives a small robot (the Open Duck Mini, a
 BDX-style walking duck) its own droid "language": chatter, whistles, beatbox
-boops, chirps, bell calls, purrs, hoots and a scanner-lamp hum. Every utterance
+boops, chirps, bell calls, purrs, hoots, sung notes and a scanner-lamp hum. Every utterance
 is generated from a mood name and a seed, so the robot never repeats itself but
 always sounds like the same creature.
 
@@ -50,6 +50,28 @@ layout (a note at its top says so).
 6. **Ears are kind:** no loud sustained energy above ~2.5 kHz; low notes stay
    nearly pure. The robot's speaker is small and close to people.
 
+## The two things that make the voice (learned from clean references)
+
+Until 2026-11-25 the references were noisy. Clean recordings of the original
+voice then showed how it is really built - keep these two ideas in mind for
+every new sound:
+
+1. **The rich sounds are FM: one tone bending another.** Their overtones sit at
+   carrier +- k x modulator, not at multiples of a fundamental. A modulator at
+   ~0.4 x the carrier with index 1-2 gives the hollow, vowel-like "aah"; a fixed
+   137-159 Hz modulator with index ~6 on a ~2.1 kHz carrier gives the flat
+   buzzing block (even band 1.2-3.1 kHz, sharp edges, steady loudness). Use
+   `dsp.fm()`; do not reach for click trains or stacks of harmonics first. To
+   identify FM in a measurement: list the spectral lines of a steady stretch and
+   look for a constant spacing that is *not* the lowest line.
+2. **A low second voice hums under the whistles**, about three octaves down
+   (pitch / 8; near 200 Hz under notes around 1.4 kHz) and only ~4 dB quieter.
+   It is most of the "fullness" the user missed. `blocks._under()` adds it and
+   the `body` knob scales it.
+
+The table of measured carriers, modulators and indices is in `docs/design.md`
+(addendum "clean references").
+
 ## The assistant cannot hear
 
 The working method that got this far, and must be kept:
@@ -87,7 +109,7 @@ Reference targets measured so far (the voice was tuned to these):
 droid_voice/        the synthesizer package (numpy only, no hardware imports)
   dsp.py            SR, KNOBS, Voice, oscillator/envelope helpers, the "alive"
                     helpers (wander, drift, breathe, punch, saturate, ring_over),
-                    Line (overlap-add tape), tone()
+                    Line (overlap-add tape), tone(), fm()
   blocks.py         one function per building block; BLOCKS dict
   phrases.py        moods = small grammars over blocks; MOODS dict
   render.py         warm, room, finish, transpose, to_int16, write_wav
@@ -95,7 +117,8 @@ droid_voice/        the synthesizer package (numpy only, no hardware imports)
 cli.py              command-line tool (file naming, saved character, --bench)
 ui.py, ui.html      local browser workbench (stdlib HTTP server, one page)
 tests/              test_droid_voice.py, test_cli.py, test_ui.py (no pytest)
-samples/v3/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/)
+samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/,
+                    compare_without_low_voice/)
 docs/design.md      design document + addenda with every recipe's numbers
 docs/approved_spike.py   the first ear-approved throwaway spike (history only)
 out/, character.json     written by the tool; git-ignored
@@ -128,9 +151,10 @@ through to `v.rng`, so `v.uniform(...)`, `v.random()`, `v.choice(...)`,
 `v.integers(...)` work. Knobs are clamped; NaN/None fall back to the default;
 bools and non-numbers raise a ValueError naming the knob; unknown knobs raise.
 
-**Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth` (0-2,
-default 1 = the tuned voice, 0 = that trait off) and `room` (0-1, default 0,
-because the references are dry). All four at 0 is the clean, lifeless v1 kind
+**Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth`, `body`
+(0-2, default 1 = the tuned voice, 0 = that trait off) and `room` (0-1, default
+0, because the references are dry). `body` is the level of the low second
+voice; it was added last, so it is the last letter (`B`) of the file-name tag. All four at 0 is the clean, lifeless v1 kind
 of voice (not sample-identical to v1: seeds map to different phrases since the
 two random streams were introduced).
 
@@ -151,6 +175,10 @@ two random streams were introduced).
   log-frequency contour with per-overtone breathing, a "neighbour tone" purr
   (70-110 Hz above, gated off below ~550 Hz, otherwise low notes growl),
   normalised to peak 1 and then saturated with `drive * grit`.
+- `fm(v, points, ms, mod, index, amp, ratio, ..., shape)`: the two-tone note.
+  `mod` is a fraction of the pitch (`ratio=True`) or a fixed rate in Hz; `index`
+  a number or (position, value) points; grit scales the index between half and
+  1.5x; `shape` is an extra loudness curve.
 
 **Blocks (`blocks.py`).** All take `v` first and return float audio with a peak
 of roughly 1. Exact numbers are in the code and `docs/design.md`.
@@ -172,13 +200,23 @@ of roughly 1. Exact numbers are in the code and `docs/design.md`.
 | `gallop` | low notes every 165 ms, alternately rising and falling, a faint bip after each falling one |
 | `purr`, `babble` | the buzz voice: a click train (139 / 148 Hz) through narrow bands (`_buzz`); babble has a bright edge at ~3.7 kHz |
 | `stairs` | three slowly rising notes, each higher, each carrying its octave |
+| `burr` (`burrs`, `_burr_block`) | the flat buzzing block (FM, see above); `burrs` = bright 2960 Hz note + block, repeated, low voice climbing under each pair |
+| `sing` (`sing_call`) | held hollow "aah" (FM, modulator 0.4 x pitch) |
+| `moan` | sinking "oooh" 975 to 330 Hz, then a small low hum |
+| `wow` | a note climbing a smooth hill 40 to 805 Hz and back over 1.4 s, 8th overtone brightest |
+| `swoop` | whistle shooting from 2.6 to 9.9 kHz and dropping back, kept quiet at the top |
+| `pew` | high note that jumps on, sinks and fades, then a stutter of 5-8 small notes |
+| `tumble` | a 3.1 kHz note, then 11-14 tiny steps down to ~1.1 kHz |
+| `zips` | two very quick rising flicks, then an overdriven buzzing low note |
+| `ticks`, `rattle` | percussion: soft low "tok"s; a fast "drrrr" at 258 Hz |
 | `scanner` | scanner-lamp hum: 25 tones between 1.5 and 7.1 kHz all buzzing at 70 Hz, slow swell, a 5250 Hz blip every ~0.455 s, band-limited to 0.9-8 kHz; `loop=True` folds the end into the start |
 
 **Moods (`phrases.py`).** `(v, energy) -> audio`. Energy 0..1 (0.5 neutral)
 changes phrasing only - tempo 0.8x-1.2x, syllable counts, how often accents and
 chirps happen - never a block's inner recipe; `say()` adds a transposition of
 at most +-1.5 semitones. Moods: `happy`, `hello`, `curious`, `excited`, `sad`,
-`beatbox`, `alert`, `yes`, `no`, `whistle`, `trot`, `grumble`, `babble`, `scan`.
+`beatbox`, `alert`, `yes`, `no`, `whistle`, `trot`, `grumble`, `babble`, `scan`,
+`angry`, `bored`, `worried`, `amazed`, `cheer`, `play`.
 
 **Finishing (`render.finish`).** `warm` (from 2.5 kHz up -2.5 dB/octave x
 warmth, +1.5 dB x warmth around 500 Hz), `room` (fixed-seed 0.22 s decaying
@@ -188,7 +226,7 @@ room so the file loops seamlessly.
 
 **CLI.** File names: `<mood>_e<energy*100>_s<seed>.wav`, `block_<name>_s<seed>.wav`,
 `scanner_loop_<sec>s_s<seed>.wav`; a non-default character appends e.g.
-`_L100G150T100W100R030` (Life, Grit, legaTo, Warmth, Room in hundredths).
+`_L100G150T100W100R030B100` (Life, Grit, legaTo, Warmth, Room, Body in hundredths).
 `character.json` (UI "Save as my voice") is the starting character;
 `DROID_VOICE_CHARACTER` overrides its path.
 
@@ -221,15 +259,17 @@ Re-render the samples and compare them byte for byte:
 
 ```bash
 export DROID_VOICE_CHARACTER=/nonexistent.json
-python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with samples/v3/phrases/happy/
+python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with samples/v4/phrases/happy/
 ```
 
-`samples/v3` was made with: every mood `--seed 1 --count 4` (into
+`samples/v4` was made with: every mood `--seed 1 --count 4` (into
 `phrases/<mood>/`), every block except scanner `--seed 1 --count 2` (into
 `single_sounds/`), `--block scanner --seed 1` and `--scanner-loop 6 --seed 1`
-(into `scanner/`). Regenerate the whole folder the same way when sounds are
-added or deliberately changed, and bump the folder name (`v4`) if earlier files
-change.
+(into `scanner/`); plus `compare_without_low_voice/`: moods whistle and trot and
+block tune, `--seed 1 --count 2 --body 0`. Regenerate the whole folder the same
+way when sounds are added or deliberately changed, and bump the folder name
+(`v5`) if earlier files change. From v3 to v4 only sounds containing `tune` or
+`arch` changed (72 of 90 files stayed byte-identical); v3 is in the git history.
 
 ## Lessons already paid for
 
@@ -264,13 +304,30 @@ change.
   community; no sound-by-sound verdict was given. `purr`, `babble` and
   `stairs` were measured from the noisiest part of the reference and are the
   least certain.
-- The cause of the "missing 5 %" is unknown.
+- v4 (2026-11-25, from the clean references: FM voice, low second voice, ten
+  new blocks, six new moods): not heard by the user yet. The low second voice
+  is the leading candidate for the "missing 5 %" (fullness) on whistled sounds.
+  `samples/v4/compare_without_low_voice/` exists for exactly that A/B.
 
 ## Open items
 
-- **Next:** the user has clean recordings from the actual robot. Use them to
-  fine-tune the existing sounds (they replace the noisy references as the
-  measuring basis) and to add more sounds. They stay outside the repo.
+- **Next:** get the user's ear verdict on v4, especially the low second voice.
+- Still to do from the clean reference kit (74 clips; 47 voice clips were all
+  looked at, the recipes above cover their recurring elements):
+  - the older blocks (glide, word, question, boopbip, chirp, bell, sweep) were
+    not found as such in the kit and were left untouched; chatter, tune and
+    arch were confirmed. Decide with the user whether the low second voice
+    should also go under glide/bell/sweep (not measured there).
+  - movement sounds (walk, jump, land, scuff, slide: mechanical noise, needs a
+    noise-based synthesis that does not exist here yet) - a real robot makes
+    these itself, so ask before building.
+  - the 12-second emote performance (built from existing blocks: stepped
+    chatter, a five-step rising sweep, falling pews, a final whee) and its
+    Foley track.
+  - details seen but not built: the 8-10 kHz shimmer over many sounds (left out
+    on purpose, see rule 6); the alternating strong/weak sidebands of the held
+    "aah" (plain FM gets close, not exact); the vowel-like "wa-wa-ow" with
+    moving colour; a rich rising glide ending on a held bright note.
 - Variants once offered for the missing 5 %: more grit (1.5), more life (1.5),
   warmer (warmth 2), small room (0.3), and grit 1.4 + warmth 1.6 + room 0.2.
   None was picked.

@@ -106,7 +106,8 @@ def test_chat_syllable_accent_opens_rougher_then_settles():
 
 # ---- moods -----------------------------------------------------------------
 MOOD_NAMES = ("happy", "hello", "curious", "excited", "sad", "beatbox", "alert", "yes", "no",
-              "whistle", "trot", "grumble", "babble", "scan")
+              "whistle", "trot", "grumble", "babble", "scan",
+              "angry", "bored", "worried", "amazed", "cheer", "play")
 
 
 def test_all_planned_moods_exist():
@@ -228,6 +229,9 @@ def _wobble_cents(y):
     return 1200.0 * np.sqrt((((f - c) ** 2) * p).sum() / p.sum()) / c
 
 
+NO_RING = ("sad", "alert", "yes", "no", "babble", "grumble", "angry", "bored", "worried", "amazed", "cheer", "play")
+
+
 def test_character_knobs_change_the_sound_but_not_what_is_said():
     for mood in MOOD_NAMES:
         base = droid_voice.say(mood, 5)
@@ -235,7 +239,7 @@ def test_character_knobs_change_the_sound_but_not_what_is_said():
                             ("grit", 2.0), ("life", 2.0), ("legato", 2.0)):
             other = droid_voice.say(mood, 5, character={knob: value})
             assert len(other) == len(base), (mood, knob)        # same phrase, same timing
-            if not (knob == "legato" and mood in ("sad", "alert", "yes", "no", "babble", "grumble")):   # those have no ring-over
+            if not (knob == "legato" and mood in NO_RING):   # those have no ring-over
                 assert not np.array_equal(other, base), (mood, knob)
         wet = droid_voice.say(mood, 5, character={"room": 1.0})
         assert len(wet) > len(base), mood                       # a room only adds a tail
@@ -387,7 +391,7 @@ def test_low_voice_sounds_sit_low_and_whistles_sit_high():
         assert 380 <= _peak_hz(blocks.hoot(_rng(seed, life=0, grit=0))) <= 480
         assert 330 <= _peak_hz(blocks.ping(_rng(seed, life=0, grit=0))) <= 720
         assert 330 <= _peak_hz(blocks.gallop(_rng(seed))) <= 640
-        assert 1300 <= _peak_hz(blocks.tune(_rng(seed))) <= 2800
+        assert 1300 <= _peak_hz(blocks.tune(_rng(seed, body=0))) <= 2800       # (without the low second voice)
         assert 1200 <= _peak_hz(blocks.arch(_rng(seed), hum=False)) <= 3300
 
 
@@ -439,10 +443,54 @@ def test_scanner_loop_is_seamless_and_has_no_padding():
 
 
 def test_new_sounds_keep_their_length_whatever_the_knobs_say():
-    for name in ("tune", "arch", "hoot", "ping", "gallop", "purr", "babble", "stairs", "scanner"):
-        lengths = {len(droid_voice.block(name, 4, {k: x})) for k in ("life", "grit", "legato", "warmth")
+    for name in list(droid_voice.BLOCKS)[8:]:
+        lengths = {len(droid_voice.block(name, 4, {k: x})) for k in ("life", "grit", "legato", "warmth", "body")
                    for x in (0.0, 1.0, 2.0)}
         assert len(lengths) == 1, (name, lengths)
+
+
+# ---- the third batch: the two-tone (FM) voice and the low second voice ----
+def test_body_knob_adds_the_low_second_voice_and_nothing_else():
+    thin = blocks.tune(_rng(3, body=0.0))
+    full = blocks.tune(_rng(3, body=1.0))
+    assert len(thin) == len(full)
+    assert _band_share(full, 150, 400) > 0.1 and _band_share(thin, 150, 400) < 0.01
+    f, a = _spectrum(thin)
+    _, b = _spectrum(full)
+    high = f > 1000                                  # the whistles themselves are untouched
+    assert np.allclose(a[high], b[high], rtol=0.05, atol=a.max() * 0.01)
+
+
+def test_fm_note_spreads_with_its_index():
+    def spread(index):
+        y = dsp.fm(_rng(1, life=0, grit=1), [(0.0, 2000.0), (1.0, 2000.0)], 200, 150.0, index, ratio=False)
+        f, mag = _spectrum(y)
+        p = mag ** 2
+        c = (f * p).sum() / p.sum()
+        return np.sqrt((((f - c) ** 2) * p).sum() / p.sum())
+    assert spread(0.1) < 80 < spread(2.0) < spread(6.0)
+    assert 500 < spread(6.0) < 1100                  # a band about 1.2-3 kHz wide
+
+
+def test_burr_is_a_block_between_1_and_3_khz():
+    for seed in range(5):
+        assert _band_share(blocks._burr_block(_rng(seed), 110.0), 1000, 3300) > 0.9
+
+
+def test_new_figures_move_the_way_they_should():
+    def centroid_halves(y):
+        return _centroid(y[:len(y) // 2]), _centroid(y[len(y) // 2:])
+    for seed in range(4):
+        a, b = centroid_halves(blocks.moan(_rng(seed, body=0)))
+        assert b < a                                 # sinks
+        y = blocks.tumble(_rng(seed, body=0))
+        a, b = centroid_halves(y[len(y) // 3:])
+        assert b < a                                 # tumbles down
+        y = blocks.wow(_rng(seed))
+        third = len(y) // 3
+        assert _centroid(y[third:2 * third]) > 2.0 * _centroid(y[:third // 2])     # climbs to the middle
+        assert 200 <= _peak_hz(blocks.rattle(_rng(seed))) <= 420
+        assert _peak_hz(blocks.ticks(_rng(seed))) <= 1000
 
 
 if __name__ == "__main__":

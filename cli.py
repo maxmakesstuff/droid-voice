@@ -17,8 +17,8 @@ class already plays.
 
 File names carry the mood, energy and seed, so any file can be regenerated
 exactly: happy_e050_s3.wav == --mood happy --energy 0.5 --seed 3. A character
-that differs from the built-in voice is added as a tag, e.g. _L100G150T100W100R030
-(life, grit, legato = "tied", warmth, room; in hundredths).
+that differs from the built-in voice is added as a tag, e.g. _L100G150T100W100R030B100
+(life, grit, legato = "tied", warmth, room, body; in hundredths).
 
 If character.json exists next to this file (the UI's "save as my voice" writes
 it), its knob values are the starting point; --life/--grit/... override them.
@@ -41,7 +41,7 @@ DEFAULT_OUT = os.path.join(HERE, "out")
 # the saved voice; DROID_VOICE_CHARACTER points somewhere else (the tests use that)
 CHARACTER_FILE = os.environ.get("DROID_VOICE_CHARACTER") or os.path.join(HERE, "character.json")
 STARTER_PER_MOOD = 3
-_TAG_LETTERS = {"life": "L", "grit": "G", "legato": "T", "warmth": "W", "room": "R"}
+_TAG_LETTERS = {"life": "L", "grit": "G", "legato": "T", "warmth": "W", "room": "R", "body": "B"}
 
 
 def builtin_character():
@@ -78,7 +78,7 @@ def save_character(character, path=None):
 
 
 def character_tag(character):
-    """'' for the built-in voice, otherwise e.g. '_L100G150T100W100R030'."""
+    """'' for the built-in voice, otherwise e.g. '_L100G150T100W100R030B100'."""
     c = clean_character(character)
     if c == builtin_character():
         return ""

@@ -10,7 +10,7 @@ a BDX-style walking duck, but it is plain Python: it runs on any laptop and
 needs only Python 3.9+ and numpy. Every sound is synthesized from scratch -
 nothing is sampled.
 
-**Just want to hear it?** Ready-made WAV files are in [`samples/v3/`](samples/v3):
+**Just want to hear it?** Ready-made WAV files are in [`samples/v4/`](samples/v4):
 whole phrases per mood, the single building blocks, and the scanner-lamp hum.
 
 ## The easy way: the UI
@@ -64,6 +64,12 @@ Output is mono, 16-bit, 44.1 kHz WAV.
 | `grumble` | a rough purr, then a short whistled remark or a low hoot |
 | `babble` | rough, buzzing talk with a small whistle on top, closed by a hoot |
 | `scan` | sonar pings, then three climbing notes |
+| `angry` | quick rising flicks into a buzzing low note, then a rattle or a clipped whistle |
+| `bored` | a long "peeew" that peters out in a stutter, or a held, hollow "aaah" |
+| `worried` | a sinking "oooh", or a high note that tumbles down a staircase |
+| `amazed` | one long "woooOOOooow" |
+| `cheer` | "pi-BRRT pi-BRRT": buzzing blocks under bright notes, then a "whee" or a few "tok"s |
+| `play` | a buzz, a hoot and one or two swoops |
 
 `--energy` runs from 0 (calm) to 1 (lively); 0.5 is the neutral voice. It
 changes the phrasing: tempo, number of syllables, how often accents and chirps
@@ -71,7 +77,7 @@ happen, and a small overall pitch shift (at most 1.5 semitones either way).
 
 ## Character
 
-Five knobs shape *how* the voice sounds without changing *what* it says. 1 is
+Six knobs shape *how* the voice sounds without changing *what* it says. 1 is
 the tuned voice; 0 switches that trait off (all at 0 is a perfectly clean,
 rather lifeless synthesizer).
 
@@ -82,14 +88,15 @@ rather lifeless synthesizer).
 | `--legato` | 0-2 | how much notes ring into each other |
 | `--warmth` | 0-2 | rounds off the highs, a little more body |
 | `--room` | 0-1 | a small room around the voice (0 = dry, the default) |
+| `--body` | 0-2 | the low second voice that hums along under the whistles |
 
 ```bash
 python3 cli.py --mood happy --seed 3 --grit 1.5 --room 0.3
 ```
 
 A character that differs from the built-in one is added to the file name
-(`happy_e050_s3_L100G150T100W100R030.wav`: Life, Grit, legaTo, Warmth, Room in
-hundredths), so the name still says how to make the file again. If
+(`happy_e050_s3_L100G150T100W100R030B100.wav`: Life, Grit, legaTo, Warmth, Room,
+Body in hundredths), so the name still says how to make the file again. If
 `character.json` exists in this folder (the UI's "Save as my voice" writes it),
 the command-line tool starts from those values; delete the file to go back to
 the built-in voice. That file is your personal setting and is git-ignored.
@@ -97,10 +104,20 @@ the built-in voice. That file is your personal setting and is git-ignored.
 ## Building blocks
 
 `chatter`, `glide`, `word`, `question`, `boopbip`, `chirp`, `bell`, `sweep`,
-`tune`, `arch`, `hoot`, `ping`, `gallop`, `purr`, `babble`, `stairs`, `scanner`.
+`tune`, `arch`, `hoot`, `ping`, `gallop`, `purr`, `babble`, `stairs`, `scanner`,
+`burr`, `sing`, `moan`, `wow`, `swoop`, `pew`, `tumble`, `zips`, `ticks`, `rattle`.
 Their recipes are in `droid_voice/blocks.py`; the numbers behind them are
 explained in [`docs/design.md`](docs/design.md). They were tuned by ear, so
 change them by listening, not by reasoning.
+
+## How the voice is made
+
+Two ideas carry most of the sound. First, the rich notes are *two tones, one
+bending the other* very fast (FM synthesis): shaken gently a note sounds like a
+hollow "aah", shaken hard it spreads into a buzzing block. Second, under every
+whistled note a *low second voice* hums along about three octaves below - that
+is what makes the voice sound full rather than thin. On top of that nothing is
+ever steady: pitch wanders, loudness swells and sags, notes ring into each other.
 
 ## The scanner hum
 

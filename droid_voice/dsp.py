@@ -25,6 +25,7 @@ KNOBS = {
     "legato": (1.0, 0.0, 2.0, "how much notes ring into each other"),
     "warmth": (1.0, 0.0, 2.0, "rounds off the highs, a little more body"),
     "room":   (0.0, 0.0, 1.0, "a small room around the voice (0 = dry, like the robot's own files)"),
+    "body":   (1.0, 0.0, 2.0, "the low second voice that hums along under the whistles"),
 }
 
 
@@ -212,3 +213,25 @@ def tone(v, points, ms, amp=1.0, h=(1.0, 0.12, 0.05), a=8.0, r=20.0, vib=0.0, dr
     y = y * e
     y = y / max(np.abs(y).max(), 1e-9)
     return amp * saturate(y, drive * v.grit)
+
+
+def fm(v, points, ms, mod, index, amp=1.0, ratio=True, a=8.0, r=20.0, drive=0.4, ring=0.0, kick=0.3, shape=None):
+    """A note made the way the real droid voice is made: one tone (`points`, a
+    pitch contour like in `tone`) whose pitch is shaken very fast by a second
+    one. `mod` is that second tone - a fraction of the note's pitch when `ratio`
+    is true (0.4 gives a hollow, vowel-like 'aah'), otherwise a fixed rate in Hz
+    (around 150 gives a dense buzz). `index` is how hard it shakes: 0.2 is nearly
+    pure, 1-2 is rich, 6 is a wide block of sound. It may be a number or a list of
+    (position, value) points. Grit scales it down to half (0) or up (2)."""
+    N = n(ms) + n(ring) if ring else n(ms)
+    u = np.linspace(0.0, 1.0, N)
+    f = contour(points, N) * drift(v, N)
+    fmod = f * mod if ratio else mod * drift(v, N, 12.0)
+    idx = np.interp(u, *zip(*index)) if isinstance(index, (list, tuple)) else float(index)
+    idx = idx * (0.5 + 0.5 * min(v.grit, 2.0))
+    y = np.sin(osc(f) + idx * np.sin(osc(fmod) + v.tex.uniform(0.0, 6.28)))
+    e = env(N, a, r + ring) * punch(v, N, kick) * breathe(v, N, 0.22) * ring_over(v, N, n(ring) if ring else 0)
+    if shape is not None:
+        e = e * np.interp(u, *zip(*shape))
+    y = y * e
+    return amp * saturate(y / max(np.abs(y).max(), 1e-9), drive * v.grit)
