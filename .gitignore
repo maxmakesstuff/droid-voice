@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+venv/
+
+# what the tool writes while you work
+out/
+character.json
+
+# Reference recordings must never be committed (see README "One rule").
+# Keep them in one of these folders, which git ignores.
+reference/
+references/
+ref/
+*.mp3
+*.m4a
+*.flac
+*.ogg
+
+# machine-specific notes for the coding assistant
+CLAUDE.local.md
+.claude/settings.local.json

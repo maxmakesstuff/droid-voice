@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Droid Voice</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #14161a; --panel: #1c1f25; --panel-2: #242830; --line: #323743;
+    --text: #e9e6df; --muted: #9a9fa9; --accent: #f2b233; --accent-ink: #1a1405;
+    --good: #7fd1a1; --bad: #ef8a80; --stage: #0b0c0f;
+    --radius: 10px; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f1ea; --panel: #fffdf8; --panel-2: #efeae0; --line: #d9d2c4;
+      --text: #22201b; --muted: #6b675f; --accent: #b87400; --accent-ink: #fffaf0;
+      --good: #1f7a4d; --bad: #b3372b; --stage: #14161a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .01em; }
+  h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+
+  .stage { background: var(--stage); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+  .picture { position: relative; height: 230px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .axis { position: absolute; left: 8px; color: #ffffff8c; font: 11px var(--mono); pointer-events: none; }
+  .axis.top { top: 6px; } .axis.bottom { bottom: 6px; }
+  .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px; background: var(--panel); border-top: 1px solid var(--line); }
+  .file { font: 12px var(--mono); color: var(--muted); margin-left: auto; text-align: right; overflow-wrap: anywhere; }
+  .file b { color: var(--text); font-weight: 500; }
+
+  button {
+    font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; min-height: 36px;
+  }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; min-width: 92px; }
+  button.chip { padding: 6px 12px; border-radius: 999px; }
+  button.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.quiet { background: transparent; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; color: var(--muted); }
+  button.primary kbd { color: inherit; border-color: currentColor; opacity: .7; }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: 78px 1fr 46px; align-items: center; gap: 10px; margin: 8px 0 0; }
+  .row label { font-weight: 600; }
+  .row output { font: 13px var(--mono); text-align: right; color: var(--muted); }
+  .hint { grid-column: 2 / 4; color: var(--muted); font-size: 12px; margin-top: -4px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=number] {
+    font: 14px var(--mono); width: 96px; padding: 6px 8px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+  }
+  .seed { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+  .seed span { color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+  .list button { text-align: left; font: 12px var(--mono); padding: 6px 10px; min-height: 30px; background: transparent; }
+  .list button:hover { background: var(--panel-2); }
+  .empty { color: var(--muted); font-size: 13px; }
+  #status { min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  #status.bad { color: var(--bad); } #status.good { color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Droid <span>Voice</span></h1>
+    <p>Pick what it says, shape how it sounds, keep what you like.</p>
+  </header>
+
+  <div class="stage">
+    <div class="picture">
+      <canvas id="spec" width="1280" height="460" aria-label="Picture of the sound: pitch from low (bottom) to high (top) over time"></canvas>
+      <span class="axis top">10 kHz</span><span class="axis bottom">0</span>
+    </div>
+    <div class="transport">
+      <button class="primary" id="play">Play<kbd>space</kbd></button>
+      <button id="fresh" title="Same mood, a sound nobody has heard before">New sound<kbd>N</kbd></button>
+      <button id="keep" title="Save this sound as a WAV file">Keep<kbd>K</kbd></button>
+      <button id="old" class="quiet" title="Hear this exact phrase with all character switched off - clean and steady, like the voice was before">Compare: old clean voice<kbd>O</kbd></button>
+      <div class="file"><b id="file">-</b><br><span id="secs"></span></div>
+    </div>
+  </div>
+  <div id="status" role="status"></div>
+
+  <div class="cols">
+    <section>
+      <h2>What it says</h2>
+      <div class="chips" id="moods"></div>
+      <h2>Single building blocks</h2>
+      <div class="chips" id="blocks"></div>
+      <div class="row">
+        <label for="energy">Energy</label>
+        <input type="range" id="energy" min="0" max="1" step="0.05" value="0.5">
+        <output id="energy-out">0.50</output>
+        <div class="hint">calm to lively: tempo, length, accents (moods only)</div>
+      </div>
+      <div class="seed">
+        <span>Sound no.</span>
+        <button id="prev" aria-label="Previous sound number">&larr;</button>
+        <input type="number" id="seed" min="0" max="999999" value="1" aria-label="Sound number (seed)">
+        <button id="next" aria-label="Next sound number">&rarr;</button>
+        <span>same number = same sound, every time</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Character</h2>
+      <div id="knobs"></div>
+      <div class="actions">
+        <button id="reset" title="Back to the built-in voice">Reset</button>
+        <button id="save" title="The command-line tool will use these values from now on">Save as my voice</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Just heard</h2>
+      <div class="list" id="recent"><div class="empty">Nothing yet.</div></div>
+    </section>
+
+    <section>
+      <h2>Kept files</h2>
+      <div class="list" id="kept"><div class="empty">Nothing kept yet.</div></div>
+      <div class="actions"><button id="reveal">Show folder</button></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = { kind: "mood", name: "happy", seed: 1, energy: 0.5, character: {} };
+let meta = null, audio = new Audio(), ticket = 0, recent = [], frame = null, specImage = null;
+
+function setStatus(text, tone) { const s = $("status"); s.textContent = text || ""; s.className = tone || ""; }
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("request failed (" + res.status + ")"));
+  return data;
+}
+
+function query(extra) {
+  const p = new URLSearchParams({ kind: state.kind, name: state.name, seed: state.seed, energy: state.energy,
+                                  ...state.character, ...(extra || {}) });
+  return p.toString();
+}
+
+/* ---- the picture of the sound ---- */
+const LUT = (() => {            // quiet = black, then teal, amber, pale yellow
+  const stops = [[0, 8, 9, 12], [0.35, 18, 62, 74], [0.62, 196, 108, 30], [0.85, 244, 184, 60], [1, 255, 244, 200]];
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255; let k = 0;
+    while (k < stops.length - 2 && x > stops[k + 1][0]) k++;
+    const a = stops[k], b = stops[k + 1], t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])));
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * t;
+  }
+  return out;
+})();
+
+function setPicture(spec) {
+  const raw = atob(spec.px), img = new ImageData(spec.w, spec.h);
+  for (let i = 0; i < raw.length; i++) {
+    const v = raw.charCodeAt(i) * 3;
+    img.data[i * 4] = LUT[v]; img.data[i * 4 + 1] = LUT[v + 1]; img.data[i * 4 + 2] = LUT[v + 2]; img.data[i * 4 + 3] = 255;
+  }
+  const off = document.createElement("canvas");
+  off.width = spec.w; off.height = spec.h;
+  off.getContext("2d").putImageData(img, 0, 0);
+  specImage = off;
+  draw(0);
+}
+
+function draw(progress) {
+  const c = $("spec"), g = c.getContext("2d");
+  g.fillStyle = "#0b0c0f"; g.fillRect(0, 0, c.width, c.height);
+  if (!specImage) return;
+  g.imageSmoothingEnabled = true;
+  g.drawImage(specImage, 0, 0, c.width, c.height);
+  if (progress > 0 && progress < 1) {
+    g.fillStyle = "#ffffffcc"; g.fillRect(Math.round(progress * c.width), 0, 2, c.height);
+  }
+}
+
+function follow() {
+  cancelAnimationFrame(frame);
+  const step = () => {
+    const d = audio.duration || 0;
+    draw(d ? audio.currentTime / d : 0);
+    if (!audio.paused && !audio.ended) frame = requestAnimationFrame(step); else draw(0);
+  };
+  frame = requestAnimationFrame(step);
+}
+
+function play() { audio.currentTime = 0; audio.play().then(follow).catch(() => setStatus("Press Play to hear it.", "")); }
+
+/* ---- rendering ---- */
+async function render(opts) {
+  opts = opts || {};
+  const mine = ++ticket;
+  try {
+    const data = await api("/api/render?" + query(opts.extra));
+    if (mine !== ticket) return;                       // a newer request overtook this one
+    audio.pause();
+    audio = new Audio("data:audio/wav;base64," + data.wav);
+    setPicture(data.spec);
+    $("file").textContent = opts.label || data.file;
+    $("secs").textContent = data.seconds.toFixed(2) + " s";
+    if (!opts.extra) remember(data);
+    if (opts.play !== false) play();
+    if (!opts.keepStatus) setStatus("");
+  } catch (e) { if (mine === ticket) setStatus(e.message, "bad"); }
+}
+
+function remember(data) {
+  recent = recent.filter((r) => r.file !== data.file);
+  recent.unshift({ file: data.file, kind: data.kind, name: data.name, seed: data.seed, energy: data.energy, character: data.character });
+  recent = recent.slice(0, 30);
+  const box = $("recent"); box.textContent = "";
+  for (const r of recent) {
+    const b = document.createElement("button");
+    b.textContent = r.file;
+    b.onclick = () => { Object.assign(state, { kind: r.kind, name: r.name, seed: r.seed, energy: r.energy, character: { ...r.character } }); sync(); render(); };
+    box.appendChild(b);
+  }
+}
+
+function showKept(files) {
+  const box = $("kept"); box.textContent = "";
+  if (!files.length) { box.innerHTML = '<div class="empty">Nothing kept yet.</div>'; return; }
+  for (const f of files) {
+    const b = document.createElement("button");
+    b.textContent = f; b.title = "Play this file";
+    b.onclick = () => {                           // the page now shows this file, not the last render
+      ticket++; audio.pause(); cancelAnimationFrame(frame);
+      audio = new Audio("/out/" + encodeURIComponent(f));
+      specImage = null; draw(0);
+      $("file").textContent = f + " (kept file)"; $("secs").textContent = "";
+      audio.play().catch(() => {});
+    };
+    box.appendChild(b);
+  }
+}
+
+/* ---- controls ---- */
+function sync() {
+  for (const b of document.querySelectorAll("button.chip"))
+    b.setAttribute("aria-pressed", String(b.dataset.kind === state.kind && b.dataset.name === state.name));
+  $("energy").value = state.energy; $("energy-out").textContent = Number(state.energy).toFixed(2);
+  $("energy").disabled = state.kind === "block";
+  $("seed").value = state.seed;
+  for (const k of meta.knobs) {
+    $("knob-" + k.name).value = state.character[k.name];
+    $("knob-out-" + k.name).textContent = Number(state.character[k.name]).toFixed(2);
+  }
+}
+
+function setSeed(n) {
+  state.seed = Math.min(meta.max_seed, Math.max(0, Math.round(Number(n)) || 0));
+  sync(); render();
+}
+
+function build() {
+  const chips = (box, kind, names) => {
+    for (const name of names) {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = name; b.dataset.kind = kind; b.dataset.name = name;
+      b.onclick = () => { state.kind = kind; state.name = name; sync(); render(); };
+      box.appendChild(b);
+    }
+  };
+  chips($("moods"), "mood", meta.moods);
+  chips($("blocks"), "block", meta.blocks);
+
+  for (const k of meta.knobs) {
+    const row = document.createElement("div"); row.className = "row";
+    const label = k.name[0].toUpperCase() + k.name.slice(1);
+    row.innerHTML = '<label for="knob-' + k.name + '">' + label + '</label>' +
+      '<input type="range" id="knob-' + k.name + '" min="' + k.min + '" max="' + k.max + '" step="0.01">' +
+      '<output id="knob-out-' + k.name + '"></output><div class="hint"></div>';
+    row.querySelector(".hint").textContent = k.what;
+    $("knobs").appendChild(row);
+    const input = row.querySelector("input");
+    input.oninput = () => { state.character[k.name] = Number(input.value); $("knob-out-" + k.name).textContent = Number(input.value).toFixed(2); };
+    input.onchange = () => render();
+  }
+
+  $("energy").oninput = () => { state.energy = Number($("energy").value); $("energy-out").textContent = state.energy.toFixed(2); };
+  $("energy").onchange = () => render();
+  $("seed").onchange = () => setSeed($("seed").value);
+  $("prev").onclick = () => setSeed(state.seed - 1);
+  $("next").onclick = () => setSeed(state.seed + 1);
+  $("play").onclick = play;
+  $("fresh").onclick = () => setSeed(1 + Math.floor(Math.random() * meta.max_seed));
+  $("old").onclick = () => render({ extra: { life: 0, grit: 0, legato: 0, warmth: 0, room: 0 }, label: "old clean voice (not saved)", keepStatus: true });
+  $("reset").onclick = () => { state.character = { ...meta.builtin }; sync(); render(); };
+  $("save").onclick = async () => {
+    try { await api("/api/character", state.character); setStatus("Saved. The command-line tool now uses this voice.", "good"); }
+    catch (e) { setStatus(e.message, "bad"); }
+  };
+  $("keep").onclick = async () => {
+    try {
+      const r = await api("/api/keep", { kind: state.kind, name: state.name, seed: state.seed, energy: state.energy, ...state.character });
+      showKept(r.files); setStatus("Kept as " + r.file, "good");
+    } catch (e) { setStatus(e.message, "bad"); }
+  };
+  $("reveal").onclick = async () => {
+    try { const r = await api("/api/reveal", {}); setStatus(r.opened ? "" : "Folder: " + r.out_dir, ""); }
+    catch (e) { setStatus(e.message, "bad"); }
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const typing = e.target.tagName === "INPUT" && e.target.type === "number";
+    if (typing) return;
+    const key = e.key.toLowerCase();
+    if (key === " ") { e.preventDefault(); play(); }
+    else if (key === "n") $("fresh").click();
+    else if (key === "k") $("keep").click();
+    else if (key === "o") $("old").click();
+  });
+}
+
+(async () => {
+  try {
+    meta = await api("/api/meta");
+    state.character = { ...meta.character };
+    build(); sync();
+    showKept((await api("/api/kept")).files);
+    await render({ play: false });
+    setStatus("Ready. Press Play, or pick a mood.", "");
+  } catch (e) { setStatus("Could not reach the tool: " + e.message, "bad"); }
+})();
+</script>
+</body>
+</html>

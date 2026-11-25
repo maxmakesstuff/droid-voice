@@ -1,0 +1,279 @@
+# Droid Voice - design
+
+Date: 2026-11-23, with addenda. Status: built.
+
+> This document was written while the synthesizer still lived inside the Open
+> Duck Mini runtime repository. Paths such as `mini_bdx_runtime/...` and
+> `tools/droid_voice/...` refer to that layout; in this repository the package
+> is `droid_voice/`, the command-line tool is `cli.py` and the tests are in
+> `tests/`. The recipes and measured numbers are unchanged.
+
+## Intent
+
+Give the Open Duck Mini its own voice: a synthesizer that speaks the BDX-droid
+"language" (chirps, whistles, warbles, beatbox-style rhythm) instead of replaying
+the same six WAV files. Every utterance should be new but recognisably the same
+creature.
+
+Two stages. This document covers stage 1 in full and fixes the constraints that
+keep stage 2 possible.
+
+1. **Stage 1 (this project):** a tool on the Mac that generates new sounds as WAV
+   files, to be copied into `mini_bdx_runtime/assets/` and played by the existing
+   `Sounds` class.
+2. **Stage 2 (later, separate design):** the same synthesis code runs on the duck
+   and speaks in reaction to movement and emotes.
+
+## Goals
+
+- Six approved sound "building blocks" (below), each a small synthesis recipe.
+- A phrase generator that combines blocks into whole utterances from a mood name
+  and a seed. Same mood + same seed = identical audio. Different seed = a new
+  utterance in the same mood.
+- A command-line tool: generate N utterances for a mood, write WAVs, optionally
+  play them on the Mac.
+- The synthesis core is one importable module set with no hardware imports, so
+  stage 2 can call it on the Pi unchanged.
+
+## Non-goals (stage 1)
+
+- No hooks into the walk loop, head puppet, web UI or `TrackingChatter`.
+- No mapping from IMU / movement to sound.
+- No BD-1 voice (the full harmonic warbling one). Possible second voice later.
+- No machine learning, no voice conversion.
+
+## Anti-goals
+
+- **No Disney audio in the repo or in the output.** No samples, no slices, no
+  traced copies of specific phrases. The reference recordings were used only to
+  measure general properties (bands, rates, durations) and to tune by ear. Do not
+  commit the reference recordings, their spectrograms, or tools that resynthesize
+  them.
+- Sounding like a computer: hard steps, exact repetition, buzzy pulse trains.
+- Hurting ears: loud sustained energy above about 2.5 kHz. The duck's speaker is
+  small and close to people at a tradeshow.
+
+## Constraints
+
+- **Dependencies: numpy and the standard library only** for the synthesis core.
+  (numpy 1.26.4 is pinned on the robot; do not use newer-only APIs.)
+- **Must be importable without the `mini_bdx_runtime` package `__init__`**, which
+  imports onnxruntime. The existing off-robot tests in this repo are run flat
+  from their own directory (`python3 test_x.py`, no pytest); follow that pattern.
+- **Output format:** mono, 16-bit PCM, 44100 Hz, to match the existing assets.
+- **Stage-2 speed budget:** rendering must be fast enough for a Pi Zero 2W to
+  produce an utterance before it is needed. Target on the Mac: at least 50x
+  faster than real time (a 2 s utterance in under 40 ms). All synthesis is
+  vectorised numpy over whole events; no per-sample Python loops.
+- **Phrase-at-a-time rendering:** the unit of work is one utterance rendered to
+  one array. This is what stage 2 will do in a background thread and hand to
+  `pygame.mixer.Sound`.
+- Repo rules: commit locally only, never push without being asked.
+
+## The approved sound
+
+A throwaway spike was tuned by ear over two rounds and approved ("these sound
+honestly pretty great"). Its code is kept as the reference for the recipes and
+starting parameter values:
+`docs/approved_spike.py`.
+It is a reference, not code to import. The real implementation must reproduce
+its sound; rewrite it cleanly.
+
+| Block | Recipe (as approved) |
+|---|---|
+| **Chatter** (the "talking") | Two whistles sharing one modulator, like a songbird. Low: a nearly pure sine near 845 Hz (sometimes 1000 Hz, or starting at 1200 Hz and falling to about 950 Hz on accents), lightly modulated. High: a sine near 3.9 kHz, frequency-modulated at about 150 Hz (index about 2.2), giving a rough flutter. Syllables 45-180 ms, gaps 15-85 ms, about 7 per second. Accents open with 40 ms of faster, deeper modulation (270 Hz). Occasional "growly" syllable: 75 Hz modulation, index 5, high voice falling 4050 to 3200 Hz. |
+| **Glide** | Near-sine with faint 2nd and 3rd overtones. Runs of 25-115 ms syllables climbing 900 Hz to 2.8 kHz and drooping at the end; arched "words" of 350-680 ms (e.g. 600, 1500, 700 Hz); a low-then-rising question shape. |
+| **Boop-bip** (beatbox) | Low "boop": sine rising 455 to 720 Hz in 88 ms. Answer "bip": 85 ms smooth fall 4500 to 2550 Hz with two quieter parallel partials (x0.79, x0.61) and a faint step ripple. One pair every 332 ms, bip on the off-beat. |
+| **Chirp** | Rising "whip" 1750 to 3700 Hz in about 115 ms, 65 % smooth glide blended with 35 % stepped pitch, soft swell, then a 390 Hz thump. Each repeat varies a few percent in pitch and timing. |
+| **Bell** | Held 2075 Hz tone, 350 ms, with inharmonic partials at x1.41, x2.26, x2.62, x3.03 that each wobble slowly at their own rate; led in by a 65 ms grace note at 2290 Hz. |
+| **Sweep** | Sine sliding 700 Hz up to 2100 Hz and settling back to 1600 Hz over 400 ms, getting quieter as it rises, almost no overtones. |
+
+What made it creature-like rather than machine-like, and must be preserved:
+small random variation of pitch and timing on every event, swelling (not flat)
+loudness within a syllable, soft attacks, and no exact repeats.
+
+## Approaches considered
+
+1. **Voice kit plus phrase grammar (chosen).** Each block is a synthesis recipe;
+   a grammar strings blocks into utterances from mood controls. Fully generated,
+   numpy only, renders an utterance at a time, so it carries over to the duck.
+2. **Trace and resynthesize the references.** Closest fastest, but the output
+   would be copies of Disney's phrases and it cannot invent new ones. Rejected;
+   conflicts with the release anti-goal.
+3. **Continuous live synth modulated sample-by-sample by the IMU.** Most
+   reactive, but risky in Python on a Pi Zero 2W, and real droids speak in
+   discrete utterances. Rejected for now; approach 1 does not close it off.
+
+The author picked approach 1.
+
+## Design
+
+Three layers, each usable without the one above.
+
+**1. Blocks.** One function per building block. Input: parameters (durations,
+pitches, a random generator). Output: a float numpy array at 44.1 kHz. Shared
+helpers for oscillator phase, envelopes and log-frequency contours.
+
+**2. Phrases.** A phrase is a list of events (block, parameters, gap) produced by
+a mood's grammar from a seeded random generator. Moods are data plus small rule
+functions, not hand-written fixed sequences, so each seed gives a new utterance.
+Starting moods (my proposal, taken from the spike phrases plus what the duck's
+existing behaviours need):
+
+| Mood | Character | Used for (stage 2) |
+|---|---|---|
+| `happy` | chatter with bright accents, a chirp or two | default chatter while tracking a face |
+| `hello` | bell call, then short chatter | greeting a new face |
+| `curious` | short chatter ending in a rising question glide | head tilt, something new |
+| `excited` | sweep, fast chatter, chirps, rising glide run | sprint, being played with |
+| `sad` | slow falling glides with slight vibrato | being ignored, low battery |
+| `beatbox` | boop-bip pattern with chirps on top | walking rhythm, showing off |
+| `alert` | one sharp chirp or short rising glide | startled, fall detected |
+| `yes` / `no` | two quick rising notes / two falling notes | acknowledging a button |
+
+Each mood also accepts `energy` (0-1); 0.5 is the approved sound. Energy steers
+the grammar, not the recipes (my call): tempo and gap length, number of
+syllables, how often accents and chirps occur, which blocks are chosen, and the
+contour targets of glides. It may also transpose a whole utterance by at most
+plus or minus 1.5 semitones. It never changes the internal ratios of a block
+(modulation rates, partial ratios, the chatter's two-voice spacing). This is the
+handle stage 2 will drive from movement.
+
+**3. Rendering and output.** Render a phrase to one array, peak normalise to
+about -3 dBFS, short fades at both ends, write WAV with the standard library.
+There is **no global high-frequency filter** (my call): the approved blocks
+already contain their own loudness choices (the sweep fades as it rises, the bip
+is quieter than the boop) and a filter would change what was approved by ear.
+The ear-safety rule is applied where material is created instead: any *new*
+sustained tone (longer than about 150 ms) above 2.5 kHz that a grammar
+introduces gets a per-event gain of at most 0.6. With `energy` at 0.5 and no
+transposition, the six blocks must match the approved spike.
+
+**Command-line tool.** In `tools/droid_voice/`. Roughly:
+
+    python3 tools/droid_voice/droid_voice.py --mood happy --count 5 --seed 1 --out out/
+    python3 tools/droid_voice/droid_voice.py --mood curious --energy 0.8 --play
+    python3 tools/droid_voice/droid_voice.py --block chatter --play      # audition one block
+    python3 tools/droid_voice/droid_voice.py --all --out out/            # a starter set of every mood
+
+`--play` uses `afplay` on macOS. File names carry mood and seed so any sound can
+be regenerated exactly.
+
+**Where the code lives.** Synthesis core in
+`mini_bdx_runtime/mini_bdx_runtime/droid_voice/` (so it ships to the robot with
+everything else and stage 2 can import it); the CLI in `tools/droid_voice/` as a
+thin wrapper. The old `tools/duck_voice/` is deleted completely, including its
+voice-conversion mode and its `out/` WAVs, with no replacement (the author:
+"fully discarded").
+
+**No change to what the robot plays.** Stage 1 adds no files to
+`mini_bdx_runtime/assets/` (the B button picks randomly from every WAV there and
+`animation_player.py` names the current six). The tool writes to an output
+folder that is git-ignored; the author picks by ear what to copy to a duck.
+
+**Pi speed is not proven in stage 1** (my call). The tool gets a `--bench` flag
+that prints render time versus audio length per mood, so the same command can be
+run on a Pi later. The sample rate is one constant in one place so a 22.05 kHz
+fallback stays cheap.
+
+**Tests** (flat, no pytest, like the neighbouring `test_*.py`):
+same seed gives identical samples; different seeds differ; every mood and block
+renders without NaN or clipping; durations fall in sane bounds (0.15-5 s; a slow `beatbox` runs about 4.5 s); each
+block has its energy where the recipe says (e.g. chatter: a peak near 845 Hz and
+a band at 3.4-4.4 kHz, near silence between 1.6 and 3 kHz); render speed meets
+the 50x budget; WAV header is mono/16-bit/44100.
+
+## Stage 2 outline (not built now, shapes the above)
+
+A `DroidVoice` object on the robot with `say(mood, energy)`: renders in a
+background thread, plays through the existing pygame mixer, never blocks the
+50 Hz control loop. Callers would be `TrackingChatter`, the B button, greeting,
+fall detection, and a movement-to-energy mapping. Gated by the existing
+`speaker` feature flag. If Pi Zero 2W rendering is too slow, fall back to
+22.05 kHz or pre-render a pool at start-up.
+
+## Left to the builder
+
+- Internal module split, function names, parameter data structures.
+- Exact grammar rules per mood, as long as each matches its character above and
+  uses the approved block recipes.
+- Exact shape of the high-frequency loudness reduction.
+- Exact CLI flag names.
+
+## Acceptance
+
+The author listens. The blocks must sound like the approved spike files, and the
+moods must be told apart by ear. Automated tests cover everything except taste.
+
+## Addendum 2026-11-24: the voice comes alive (character), and a UI
+
+**Feedback after the first full listen:** close to the originals, but lacking
+"fullness" and "liveliness"; highs sting and feel less rounded; the originals are
+gritty, imperfect, vary in loudness while they play, and feel warmer.
+
+**What measuring the reference recordings showed** (ours before -> reference):
+
+| Trait | Ours (v1) | Reference |
+|---|---|---|
+| Pitch of a held note | perfectly steady (0 cents) | wanders ~13 cents (about 50 peak to peak) |
+| Loudness inside a held note | flat | wanders 20-35 %, overtones 55-65 % each on their own |
+| Loudness flutter in chatter (at the buzz rate) | 8-17 % | 35-90 % |
+| Overtones | fixed, only two narrow bands | bloom when loud: accents fill the spectrum to 12 kHz+, quiet parts stay pure |
+| Between notes | silence | notes ring into each other; the low chatter whistle never stops |
+| Note start | smooth fade-in | starts ~40 % too loud, settles in ~30 ms |
+| Tones | single sine | now and then a neighbour ~90 Hz away joins (a purr) |
+| Bell / chirp highs | 8-10 dB louder than the reference | - |
+
+**What changed in the synthesizer** (pitches, rhythms and the grammar are the
+ear-approved ones and did not change):
+
+- `dsp.Voice` carries one utterance's random sources and five *character knobs*:
+  `life` (pitch wobble, loudness wander), `grit` (loudness flutter, overdrive that
+  grows overtones with loudness), `legato` (ring-over, the chatter hum),
+  `warmth` (highs fall 2.5 dB/octave above 2.5 kHz, +1.5 dB around 500 Hz) and
+  `room` (a short wash of reflections; default 0 because the reference is dry).
+  1.0 is the tuned voice; all at 0 is a clean, steady voice like the first version
+  (not sample-identical to it: seeds map to different phrases now).
+- Phrase and texture use separate random streams and every note keeps its length
+  whatever the knobs say, so a knob never changes what is said or when - only how
+  it sounds (`room` adds a tail at the end). The UI depends on this.
+- The overdrive runs at double sample rate so new overtones do not fold back.
+- This supersedes the earlier call "no global tone shaping": `warmth` and `room`
+  are a final stage in `render.finish`.
+
+**My calls** (not heard by me - set from measurements, to be confirmed by ear):
+knob defaults; bell upper overtones roughly halved and the chirp's upper partials
+reduced, both to the reference level; the chirp snaps on and fades instead of
+swelling; the thump under a chirp is quieter and overlaps it.
+
+**Cost:** rendering dropped from ~1000x to ~160x real time on the Mac. Still
+unmeasured on a Pi.
+
+**UI:** `tools/droid_voice/ui.py` (standard library + numpy, listens on
+127.0.0.1 only) serves one page: mood and block buttons, energy, sound number,
+the five knobs, play / new sound / keep, a comparison against the old clean
+voice, and a picture of the sound. "Save as my voice" writes
+`tools/droid_voice/character.json`, which the command-line tool then starts from.
+File names carry a character tag when it differs from the built-in voice.
+
+
+## Addendum 2026-11-25: second batch of sounds, and the scanner hum
+
+Measured on a second, noisier reference recording (background noise removed by
+spectral gating before measuring) and on the robot's existing scanner-lamp
+sound. As before: only numbers were taken, no audio.
+
+| Block | Recipe |
+|---|---|
+| `tune` | 2-3 notes of ~40 ms at 1970 Hz (or two at 1425 to 1520 Hz), 1-2 scoops 1800 to 2115 Hz, a slide 1340 to 2510 Hz in ~130 ms, then the loudest note falling 2690 to 2195 Hz in ~95 ms; optional tail of small note pairs around 1.45 and 2.1 kHz. Occurs six times in the reference - a signature. |
+| `arch` | 1230 to 3110 to 1600 Hz in ~250 ms (small: 1330 to 2270, lingering, to 1550 Hz); underneath a hum rising 350 to 480 Hz that trembles at 70-90 Hz for its first ~100 ms. |
+| `hoot` | nearly pure, 300 to 450 to 335 Hz in ~175 ms; sometimes a 34-66 Hz tremble. |
+| `ping` | nearly pure, 355 to 700 Hz in ~275 ms, loudest right after the start and dying away; sometimes an 18-47 Hz tremble. One every ~0.9 s in the reference. |
+| `gallop` | low notes every 165 ms, alternately 425 to 615 Hz and 520 to 335 Hz, a faint falling whip (the `bip`) after each falling one. |
+| `purr`, `babble` | a click train (139 / 148 Hz) through two or three narrow bands: purr 833 + 1460 Hz; babble ~850 + ~1320 Hz and a bright edge at 3.45-3.9 kHz, nearly nothing between 2 and 2.8 kHz. Babble syllables: 35-80 ms, some 130-200 ms, 35-70 ms apart. |
+| `stairs` | three rising notes of ~255 ms: 930 to 1060 Hz (octave louder than the note), 1280 to 1480 Hz, 1615 to 1760 Hz. |
+| `scanner` | 25 tones between 1.5 and 7.1 kHz (strongest: 3773 and 4414 Hz), each frequency-smeared by a common 70 Hz buzz that also pulses the loudness (overall loudness variation 0.6, as measured); a faint hiss; slow swell; a ~95 ms blip at 5250 Hz every ~0.455 s; nothing below 0.9 or above 8 kHz. `droid_voice.scanner_loop()` returns it as a seamless loop. |
+
+New moods: `whistle`, `trot`, `grumble`, `babble`, `scan` (see the README).
+The low notes are kept nearly pure (little overdrive): in the reference they
+have no audible overtones.

@@ -1,0 +1,157 @@
+# droid-voice
+
+A synthesizer for a small robot's own droid language: chatter, whistles, beatbox
+boops, chirps, bell calls, purrs and hoots, strung together into utterances by
+mood. Every run can produce a sound nobody has heard before, and it is still
+recognisably the same creature.
+
+It was built for the [Open Duck Mini](https://github.com/apirrone/Open_Duck_Mini),
+a BDX-style walking duck, but it is plain Python: it runs on any laptop and
+needs only Python 3.9+ and numpy. Every sound is synthesized from scratch -
+nothing is sampled.
+
+**Just want to hear it?** Ready-made WAV files are in [`samples/v3/`](samples/v3):
+whole phrases per mood, the single building blocks, and the scanner-lamp hum.
+
+## The easy way: the UI
+
+```bash
+pip install numpy
+python3 ui.py          # opens http://127.0.0.1:8765 in your browser
+```
+
+Pick a mood (or a single building block), press **Play**, press **New sound**
+until you hear one you like, and **Keep** it - it lands in `out/` as a WAV. The
+sliders on the right change the voice's character (see below); the phrase stays
+the same while you move them, so you hear only your change. **Compare: old clean
+voice** plays the same phrase with all character switched off. **Save as my
+voice** makes your slider values the starting point for the command-line tool
+too. Keys: space = play, N = new sound, K = keep, O = old voice.
+
+The UI only listens on your own computer. Stop it with Ctrl+C.
+
+## The command line
+
+```bash
+python3 cli.py --all                           # a starter set of everything, into out/
+python3 cli.py --mood happy --count 5 --play   # five new happy utterances, played as they are made
+python3 cli.py --mood excited --energy 0.9 --play
+python3 cli.py --block chatter --play          # one building block on its own
+python3 cli.py --list
+```
+
+Files land in `out/` (git-ignored) unless you pass `--out`. The name says how
+to make the file again: `happy_e050_s3.wav` is
+`--mood happy --energy 0.5 --seed 3`. Without `--seed` you get random seeds
+(`--all` always starts at seed 1, so the starter set is the same every time).
+Energy is rounded to two decimals; it applies to moods, not to single blocks.
+Output is mono, 16-bit, 44.1 kHz WAV.
+
+## Moods
+
+| Mood | What you hear |
+|---|---|
+| `happy` | chatter with bright accents, often a chirp at the end |
+| `hello` | a bell call, then a little chatter |
+| `curious` | short chatter or a word, ending in a rising question |
+| `excited` | sweep, fast chatter, chirps, a rising run of beeps |
+| `sad` | slow falling notes with a slight wobble |
+| `beatbox` | boop-bip rhythm with chirps on top |
+| `alert` | one or two sharp rising sounds |
+| `yes` / `no` | two quick rising notes / two falling notes |
+| `whistle` | the whistled signature phrase ("di-di-di wheeEE-oh"), sometimes after a "whee" |
+| `trot` | galloping low notes with a "whee" over them, then the whistled phrase |
+| `grumble` | a rough purr, then a short whistled remark or a low hoot |
+| `babble` | rough, buzzing talk with a small whistle on top, closed by a hoot |
+| `scan` | sonar pings, then three climbing notes |
+
+`--energy` runs from 0 (calm) to 1 (lively); 0.5 is the neutral voice. It
+changes the phrasing: tempo, number of syllables, how often accents and chirps
+happen, and a small overall pitch shift (at most 1.5 semitones either way).
+
+## Character
+
+Five knobs shape *how* the voice sounds without changing *what* it says. 1 is
+the tuned voice; 0 switches that trait off (all at 0 is a perfectly clean,
+rather lifeless synthesizer).
+
+| Knob | Range | What it does |
+|---|---|---|
+| `--life` | 0-2 | pitch wobble and loudness wander inside every note |
+| `--grit` | 0-2 | loudness flutter, and overtones that bloom when it gets loud |
+| `--legato` | 0-2 | how much notes ring into each other |
+| `--warmth` | 0-2 | rounds off the highs, a little more body |
+| `--room` | 0-1 | a small room around the voice (0 = dry, the default) |
+
+```bash
+python3 cli.py --mood happy --seed 3 --grit 1.5 --room 0.3
+```
+
+A character that differs from the built-in one is added to the file name
+(`happy_e050_s3_L100G150T100W100R030.wav`: Life, Grit, legaTo, Warmth, Room in
+hundredths), so the name still says how to make the file again. If
+`character.json` exists in this folder (the UI's "Save as my voice" writes it),
+the command-line tool starts from those values; delete the file to go back to
+the built-in voice. That file is your personal setting and is git-ignored.
+
+## Building blocks
+
+`chatter`, `glide`, `word`, `question`, `boopbip`, `chirp`, `bell`, `sweep`,
+`tune`, `arch`, `hoot`, `ping`, `gallop`, `purr`, `babble`, `stairs`, `scanner`.
+Their recipes are in `droid_voice/blocks.py`; the numbers behind them are
+explained in [`docs/design.md`](docs/design.md). They were tuned by ear, so
+change them by listening, not by reasoning.
+
+## The scanner hum
+
+`scanner` is the steady, shimmering hum of a scanner lamp: a stack of high
+tones that all buzz 70 times a second, a slow swell, and a small blip a little
+more than twice a second. `--block scanner` gives a short version with a
+beginning and an end, for listening. For a robot, write a seamless loop - the
+end runs into the start, with no silence or fade at either end:
+
+```bash
+python3 cli.py --scanner-loop 6            # scanner_loop_6s_s1.wav
+```
+
+`--seed` picks a different take, the character knobs work as usual (the room
+knob is ignored, an echo would spill over the loop point).
+
+## Putting a sound on a duck
+
+Copy the WAVs you like into the runtime's `mini_bdx_runtime/assets/` folder and
+deploy as usual. Note that the `B` button plays a random WAV from that folder,
+so everything you put there joins the rotation.
+
+## Using it from Python
+
+```python
+import droid_voice            # with this folder on the Python path
+
+audio = droid_voice.say("curious", seed=4, energy=0.7)   # numpy float array at droid_voice.SR
+audio = droid_voice.say("curious", seed=4, character={"grit": 1.4})   # optional character knobs
+droid_voice.write_wav("curious.wav", audio)
+pcm = droid_voice.to_int16(audio)                        # e.g. for pygame.mixer.Sound(buffer=pcm)
+loop = droid_voice.scanner_loop(6.0, seed=1)             # seamless scanner hum
+```
+
+The synthesizer has no hardware imports and renders one utterance at a time, so
+the same code can run on the robot. `python3 cli.py --bench` prints the render
+speed; run it on a Raspberry Pi to see whether live rendering is feasible there.
+
+## Tests
+
+```bash
+python3 tests/test_droid_voice.py     # the synthesizer (takes a few minutes)
+python3 tests/test_cli.py
+python3 tests/test_ui.py
+```
+
+No pytest needed; each file runs on its own.
+
+## One rule
+
+Everything here is synthesized from scratch. Do not add recordings of Disney's
+droids (or slices, or traced copies of their phrases) to this repo. Reference
+recordings are for listening and measuring general properties only, and stay
+outside the repository.

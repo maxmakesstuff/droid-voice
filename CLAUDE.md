@@ -1,0 +1,298 @@
+# CLAUDE.md
+
+Everything a new session needs to continue this project without the chat it
+came from. Read it fully before changing any sound.
+
+## What this is
+
+`droid-voice` is a synthesizer that gives a small robot (the Open Duck Mini, a
+BDX-style walking duck) its own droid "language": chatter, whistles, beatbox
+boops, chirps, bell calls, purrs, hoots and a scanner-lamp hum. Every utterance
+is generated from a mood name and a seed, so the robot never repeats itself but
+always sounds like the same creature.
+
+- **Stage 1 (done, this repo):** a tool on a laptop that writes new sounds as
+  WAV files, with a command line (`cli.py`) and a local browser UI (`ui.py`).
+- **Stage 2 (not started):** the same synthesis code runs on the robot and
+  speaks in reaction to movement and emotes. See "Open items".
+
+History: the code was written inside the Open Duck Mini runtime repository (a
+private working copy, branch `feature/droid-voice`) and moved here on
+2026-11-25 as a fresh repository with no imported history. `docs/design.md` is
+the original design document with its addenda; its paths still describe the old
+layout (a note at its top says so).
+
+## Hard rules
+
+1. **No reference audio in this repository, ever.** No recordings of Disney's
+   droids or of any game/film, no slices, no spectrogram images of them, no
+   tools that trace and resynthesize a specific recording. References are used
+   only to *measure general properties* (pitches, rates, durations, band
+   levels) and to tune by ear. They live outside the repo (`.gitignore` blocks
+   `reference/`, `*.mp3`, `*.m4a` and friends as a second line of defence).
+   Only numbers go into code and docs. `samples/` contains only files this
+   synthesizer rendered.
+2. **Synthesis core = numpy + standard library only.** It must run on the
+   robot's pinned stack: Python 3.9+, numpy 1.26.4. No scipy, no newer-only
+   numpy APIs. (scipy/matplotlib are fine in throwaway analysis scripts outside
+   the repo.)
+3. **Deterministic:** same mood/block + seed + energy + character = identical
+   samples. File names encode exactly those values.
+4. **Character knobs never change what is said.** Phrase randomness comes from
+   `v.rng`, texture randomness from `v.tex`; the amount of randomness drawn
+   never depends on a knob; note lengths and onsets never depend on a knob
+   (`ring_over` only scales the loudness of a tail); `room` only adds a tail.
+   Tests enforce all of this.
+5. **The default voice is approved by ear - do not change how existing sounds
+   render** unless the user asks or a new ear verdict/measurement justifies it.
+   After any refactor, re-render the files in `samples/v3/` and check they are
+   byte-identical (see "Checking nothing changed").
+6. **Ears are kind:** no loud sustained energy above ~2.5 kHz; low notes stay
+   nearly pure. The robot's speaker is small and close to people.
+
+## The assistant cannot hear
+
+The working method that got this far, and must be kept:
+
+1. Measure the reference: spectrograms, pitch tracks (STFT ridge following with
+   a large zero-padded FFT), overtone lists from a long windowed FFT, loudness
+   envelope and its spectrum (flutter/tremolo rates and depth), band levels.
+   For noisy recordings, first remove the background by spectral gating (per
+   frequency bin: subtract ~2.2x a running low-percentile noise floor, soft
+   mask, small median filter) - measure on the cleaned signal, look at both.
+2. Write the recipe from the numbers.
+3. Render, draw ours next to the reference on the same scale, compare the same
+   numbers, correct.
+4. The user's ear is the only judge of quality. Ask for a short ear reaction;
+   never claim a sound is good because the numbers match.
+
+Reference targets measured so far (the voice was tuned to these):
+
+| Trait | Reference |
+|---|---|
+| Pitch wobble inside a note | ~13 cents std (~50 cents peak to peak) |
+| Loudness wander inside a held note | variation 0.18-0.35; overtones 0.55-0.65, independently |
+| Chatter loudness flutter at the buzz rate | 35-90 % deep (the clean v1 had 8-17 %) |
+| Brightness | overtones bloom when loud; accents fill up to 12 kHz+ |
+| Notes | ring into each other; the low chatter whistle never fully stops |
+| Onset | ~40 % too loud at first, settling in ~30 ms |
+| Purr | a neighbour tone ~90 Hz above the note, coming and going |
+| Boop | a sub-octave at about -19 dB |
+| Bell / chirp highs | v1 was 8-10 dB too bright; lowered |
+| Low notes (hoot, ping, gallop) | nearly pure, no audible overtones |
+
+## Layout
+
+```
+droid_voice/        the synthesizer package (numpy only, no hardware imports)
+  dsp.py            SR, KNOBS, Voice, oscillator/envelope helpers, the "alive"
+                    helpers (wander, drift, breathe, punch, saturate, ring_over),
+                    Line (overlap-add tape), tone()
+  blocks.py         one function per building block; BLOCKS dict
+  phrases.py        moods = small grammars over blocks; MOODS dict
+  render.py         warm, room, finish, transpose, to_int16, write_wav
+  __init__.py       say(), block(), scanner_loop(), exports
+cli.py              command-line tool (file naming, saved character, --bench)
+ui.py, ui.html      local browser workbench (stdlib HTTP server, one page)
+tests/              test_droid_voice.py, test_cli.py, test_ui.py (no pytest)
+samples/v3/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/)
+docs/design.md      design document + addenda with every recipe's numbers
+docs/approved_spike.py   the first ear-approved throwaway spike (history only)
+out/, character.json     written by the tool; git-ignored
+```
+
+## Commands
+
+```bash
+python3 ui.py                              # browser UI on http://127.0.0.1:8765
+python3 cli.py --list
+python3 cli.py --mood happy --seed 3 --play
+python3 cli.py --block tune --seed 1 --count 2
+python3 cli.py --all                       # 3 of every mood + every block, seeds 1..
+python3 cli.py --scanner-loop 6            # seamless scanner hum for the robot
+python3 cli.py --bench                     # render speed; run on a Pi for stage 2
+python3 tests/test_droid_voice.py          # ~2 min of CPU; can take 5+ min wall
+python3 tests/test_cli.py && python3 tests/test_ui.py
+```
+
+`--play` uses `afplay` (macOS) or `aplay`. Tests set `DROID_VOICE_CHARACTER`
+to a non-existent file so a saved personal voice never changes results; do the
+same when rendering files meant to be reproducible.
+
+## How the synthesizer works
+
+**Voice (`dsp.Voice(seed, **knobs)`).** One utterance's random sources and
+character. `SeedSequence(seed).spawn(2)` gives `v.rng` (phrase: which notes,
+how long) and `v.tex` (texture: wobble, flutter). Unknown attributes fall
+through to `v.rng`, so `v.uniform(...)`, `v.random()`, `v.choice(...)`,
+`v.integers(...)` work. Knobs are clamped; NaN/None fall back to the default;
+bools and non-numbers raise a ValueError naming the knob; unknown knobs raise.
+
+**Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth` (0-2,
+default 1 = the tuned voice, 0 = that trait off) and `room` (0-1, default 0,
+because the references are dry). All four at 0 is the clean, lifeless v1 kind
+of voice (not sample-identical to v1: seeds map to different phrases since the
+two random streams were introduced).
+
+**The "alive" helpers.**
+- `wander(v, N, rate, depth)`: smooth random curve from `v.tex`; always draws
+  the same amount of randomness.
+- `drift`: pitch factor wobbling ~20 cents x life. `breathe`: loudness factor
+  x life. `punch`: starts ~40 % too loud, settles in ~28 ms.
+- `saturate(y, drive, bias)`: tanh overdrive at 2x oversampling done by FFT
+  (power-of-two padding), `bias` for even overtones and growl, everything below
+  70 Hz removed, normalised by `max(tanh(d+b)-tanh(b), tanh(d-b)+tanh(b))` so a
+  full-scale input stays about full scale on both sides.
+- `ring_over(v, N, tail)`: loudness of the part of a note that rings past its
+  slot, scaled by legato. Never changes N.
+- `Line`: a tape; `add(y, advance_ms)` lays a note and moves on by less than
+  its length so tails overlap; `rest`, `back`, `out`.
+- `tone(v, points, ms, amp, h, a, r, vib, drive, ring, kick)`: a sung note on a
+  log-frequency contour with per-overtone breathing, a "neighbour tone" purr
+  (70-110 Hz above, gated off below ~550 Hz, otherwise low notes growl),
+  normalised to peak 1 and then saturated with `drive * grit`.
+
+**Blocks (`blocks.py`).** All take `v` first and return float audio with a peak
+of roughly 1. Exact numbers are in the code and `docs/design.md`.
+
+| Block | What it is |
+|---|---|
+| `chatter` | the "talking": two whistles sharing one modulator - a nearly pure low one (~845 Hz) and a rough high one (~3.9 kHz, FM at ~150 Hz); deep loudness flutter; accents; a quiet continuous hum of the low whistle under the whole run |
+| `glide` (`glide_run`) | short notes climbing ~900 Hz to ~2.8 kHz, last one droops |
+| `word` (`glide_word`) | one long arched note |
+| `question` (`glide_question`) | low hum, then a short note that rises and stays up |
+| `boopbip` | beatbox: low rising boop (455 to 720 Hz, with sub-octave) and a quiet falling bip (4.5 to 2.5 kHz), one pair per 332 ms |
+| `chirp` (`chirps`, `chirp_thump`) | rising whip 1750 to 3700 Hz with a late shadow, then a soft 390 Hz thump |
+| `bell` (`bell_call`) | grace note at 2290 Hz, then a held 2075 Hz tone with inharmonic overtones that each live their own life |
+| `sweep` | 700 Hz up to 2.1 kHz and back to 1.6 kHz, quieter as it rises |
+| `tune` | whistled signature phrase: 2-3 short notes at 1970 Hz (or a low pair at 1425 to 1520 Hz), scoops, a slide 1340 to 2510 Hz, a louder fall 2690 to 2195 Hz, optional tail pairs |
+| `arch` | a "whee": 1230 to 3110 to 1600 Hz in ~250 ms (small variant to 2270 Hz), over a low hum that trembles at first |
+| `hoot` | low round "hoo", 300 to 450 to 335 Hz, sometimes trembling |
+| `ping` (`pings`) | sonar note sliding 355 to 700 Hz while dying away |
+| `gallop` | low notes every 165 ms, alternately rising and falling, a faint bip after each falling one |
+| `purr`, `babble` | the buzz voice: a click train (139 / 148 Hz) through narrow bands (`_buzz`); babble has a bright edge at ~3.7 kHz |
+| `stairs` | three slowly rising notes, each higher, each carrying its octave |
+| `scanner` | scanner-lamp hum: 25 tones between 1.5 and 7.1 kHz all buzzing at 70 Hz, slow swell, a 5250 Hz blip every ~0.455 s, band-limited to 0.9-8 kHz; `loop=True` folds the end into the start |
+
+**Moods (`phrases.py`).** `(v, energy) -> audio`. Energy 0..1 (0.5 neutral)
+changes phrasing only - tempo 0.8x-1.2x, syllable counts, how often accents and
+chirps happen - never a block's inner recipe; `say()` adds a transposition of
+at most +-1.5 semitones. Moods: `happy`, `hello`, `curious`, `excited`, `sad`,
+`beatbox`, `alert`, `yes`, `no`, `whistle`, `trot`, `grumble`, `babble`, `scan`.
+
+**Finishing (`render.finish`).** `warm` (from 2.5 kHz up -2.5 dB/octave x
+warmth, +1.5 dB x warmth around 500 Hz), `room` (fixed-seed 0.22 s decaying
+noise impulse response, wet 0.35 x amount), 3 ms fades, peak to 0.708 (-3 dBFS),
+40 ms lead and 80 ms tail of silence. `scanner_loop()` skips fades, padding and
+room so the file loops seamlessly.
+
+**CLI.** File names: `<mood>_e<energy*100>_s<seed>.wav`, `block_<name>_s<seed>.wav`,
+`scanner_loop_<sec>s_s<seed>.wav`; a non-default character appends e.g.
+`_L100G150T100W100R030` (Life, Grit, legaTo, Warmth, Room in hundredths).
+`character.json` (UI "Save as my voice") is the starting character;
+`DROID_VOICE_CHARACTER` overrides its path.
+
+**UI.** `ThreadingHTTPServer` on 127.0.0.1:8765, one HTML page with vanilla JS.
+GET `/`, `/api/meta`, `/api/render`, `/api/kept`, `/out/<wav>`; POST `/api/keep`,
+`/api/character`, `/api/reveal`. It refuses requests whose Host is not
+localhost/127.0.0.1, whose Origin is foreign, or with `Sec-Fetch-Site:
+cross-site`; file names must match `^[A-Za-z0-9_.-]+\.wav$`; request bodies are
+capped at 4096 bytes; every input is validated in `parse_request`. New moods
+and blocks appear in the UI automatically (it reads `MOODS`/`BLOCKS`).
+
+## Adding a sound - the checklist
+
+1. Measure it (see above); write the numbers into `docs/design.md`.
+2. Add a function to `blocks.py` (take `v`, use `tone`/`Line`/helpers, peak ~1),
+   register it in `BLOCKS`. A block must be 0.05-4 s and its length must not
+   depend on any knob.
+3. If it belongs in an utterance, add or extend a mood in `phrases.py`
+   (0.15-5 s at every energy and seed), register in `MOODS`.
+4. Update the name lists in `tests/test_droid_voice.py` (`MOOD_NAMES`, the
+   no-ring-over exclusion list if the mood has no ringing notes) and
+   `tests/test_cli.py` (counts in the `--all` test, names in the `--list`
+   test); add a test for what makes the sound itself.
+5. Update `README.md` tables; render samples; compare pictures with the
+   reference; get an ear verdict.
+
+## Checking nothing changed
+
+Re-render the samples and compare them byte for byte:
+
+```bash
+export DROID_VOICE_CHARACTER=/nonexistent.json
+python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with samples/v3/phrases/happy/
+```
+
+`samples/v3` was made with: every mood `--seed 1 --count 4` (into
+`phrases/<mood>/`), every block except scanner `--seed 1 --count 2` (into
+`single_sounds/`), `--block scanner --seed 1` and `--scanner-loop 6 --seed 1`
+(into `scanner/`). Regenerate the whole folder the same way when sounds are
+added or deliberately changed, and bump the folder name (`v4`) if earlier files
+change.
+
+## Lessons already paid for
+
+- `saturate` normalisation: the first version let lopsided peaks exceed 1, the
+  second halved low-drive signals; the max-of-both-sides form is the fix.
+- The neighbour-tone purr on low notes turns into an ugly growl: gated below
+  ~550 Hz. The chirp's thump was far too loud at first (now amp 0.36).
+- Low notes need little drive (0.45-0.8) and almost no overtones, or they look
+  and sound nothing like the reference.
+- The buzz voice needs narrow Gaussian bands and a near-zero floor; wide
+  resonances give a uniform, harsh click train.
+- Speed: long `np.convolve` calls were replaced by a cumulative-sum moving
+  average, FFT lengths are padded to powers of two. About 160x real time on a
+  laptop. Not yet measured on a Pi.
+- `warm` pads its FFT by 2048 samples so the end cannot leak into the start.
+- The UI once failed because the CLI file and the package shared a name; here
+  the CLI is `cli.py` for that reason. Do not rename it to `droid_voice.py`.
+- The slow test is `test_every_mood_stays_a_sensible_length` (5040 renders).
+
+## Ear verdicts so far (the user, by listening)
+
+- v1 (clean recipes): pitches, rhythms and grammar "pretty great"; but lacking
+  fullness and liveliness, highs "sting", not gritty or warm enough.
+- v2 snapshot (character layer added): "Sounds almost perfect. I would say we
+  are 95% there."
+- After that snapshot the bell's upper overtones and the chirp's upper partials
+  were lowered on the strength of measurements alone. No explicit verdict on
+  that change, nor on the UI, was given; the user moved on to new sounds.
+- v3 batch (tune, arch, hoot, ping, gallop, purr, babble, stairs, scanner and
+  the five moods built from them): after the folder was opened for listening
+  the user answered "Perfect" and decided to share the files with the
+  community; no sound-by-sound verdict was given. `purr`, `babble` and
+  `stairs` were measured from the noisiest part of the reference and are the
+  least certain.
+- The cause of the "missing 5 %" is unknown.
+
+## Open items
+
+- **Next:** the user has clean recordings from the actual robot. Use them to
+  fine-tune the existing sounds (they replace the noisy references as the
+  measuring basis) and to add more sounds. They stay outside the repo.
+- Variants once offered for the missing 5 %: more grit (1.5), more life (1.5),
+  warmer (warmth 2), small room (0.3), and grit 1.4 + warmth 1.6 + room 0.2.
+  None was picked.
+- Stage 2: a `DroidVoice` object on the robot with `say(mood, energy)` that
+  renders in a background thread and plays through the existing pygame mixer
+  without blocking the 50 Hz control loop; callers would be greeting, tracking
+  chatter, the B button, fall detection and a movement-to-energy mapping. If a
+  Pi Zero 2W is too slow, fall back to 22.05 kHz (SR is one constant) or
+  pre-render a pool at start-up. Run `cli.py --bench` on a Pi first.
+- Scanner on the robot: the runtime's scanner sound plays a looped file at one
+  of three loudness levels (the existing files peak at about 0.2, 0.62 and
+  1.0). The synthesized loop is not installed there yet.
+- No licence file yet - the owner has to choose one before others can reuse
+  the code.
+
+## Working agreements
+
+- Commit with clear messages ending in the `Co-Authored-By` line the session
+  provides. This repository has a GitHub remote; push when the user asks for
+  work to be shared or published, and say so when you do.
+- Never commit `out/`, `character.json`, reference material or personal paths.
+  Machine-specific notes (where the references are on this computer) belong in
+  `CLAUDE.local.md`, which is git-ignored.
+- Report in plain language, lead with where the files are and what to listen
+  to, and be explicit about what is measured versus what only an ear can tell.
