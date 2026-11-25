@@ -12,17 +12,6 @@ single_sounds/  the building blocks on their own, two takes each. New in v4:
                 burr, sing, moan, wow, swoop, pew, tumble, zips, ticks, rattle,
                 warble, wawa, fanfare, fan, growl, drone
 scanner/        the hum of the scanner lamp (short version and seamless loop)
-compare_without_low_voice/
-                some phrases and single sounds rendered with the new low second
-                voice switched off (body 0), to compare with the same file
-                names in phrases/ and single_sounds/
-
-compare_without_shimmer/
-                the same for the fine 8-10 kHz shimmer (air 0)
-
-compare_dry_and_darker/
-                the same phrases without the soft ringing after each note and
-                with the earlier, darker top end (room 0, warmth 1)
 
 New in v4: under the whistled notes a low second voice now hums along (the
 "body" knob), a fine shimmer sits high above the buzzing and bright sounds

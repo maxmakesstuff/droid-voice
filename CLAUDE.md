@@ -122,8 +122,7 @@ droid_voice/        the synthesizer package (numpy only, no hardware imports)
 cli.py              command-line tool (file naming, saved character, --bench)
 ui.py, ui.html      local browser workbench (stdlib HTTP server, one page)
 tests/              test_droid_voice.py, test_cli.py, test_ui.py (no pytest)
-samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/,
-                    compare_without_low_voice/)
+samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/)
 docs/design.md      design document + addenda with every recipe's numbers
 docs/approved_spike.py   the first ear-approved throwaway spike (history only)
 out/, character.json     written by the tool; git-ignored
@@ -296,11 +295,9 @@ python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with 
 `samples/v4` was made with: every mood `--seed 1 --count 4` (into
 `phrases/<mood>/`), every block except scanner `--seed 1 --count 2` (into
 `single_sounds/`), `--block scanner --seed 1` and `--scanner-loop 6 --seed 1`
-(into `scanner/`); plus `compare_without_low_voice/`: moods whistle, trot, hello,
-excited, yes `--seed 1 --count 2 --body 0` and blocks tune, glide, bell, sweep,
-word `--seed 1 --body 0`; and `compare_without_shimmer/`: moods cheer (`--count
-4`) and happy (`--count 2`) and blocks burr, arch, chirp, babble, chatter, all
-`--seed 1 --air 0`. Regenerate the whole folder the same
+(into `scanner/`). (The A/B `compare_*` folders were removed at the user's request
+once the voice was final; `--body 0`, `--air 0`, `--room 0 --warmth 1` recreate
+them.) Regenerate the whole folder the same
 way when sounds are added or deliberately changed, and bump the folder name
 (`v5`) if earlier files change. v3 is in the git history (commit f1f2128).
 
