@@ -77,9 +77,9 @@ happen, and a small overall pitch shift (at most 1.5 semitones either way).
 
 ## Character
 
-Seven knobs shape *how* the voice sounds without changing *what* it says. 1 is
-the tuned voice; 0 switches that trait off (all at 0 is a perfectly clean,
-rather lifeless synthesizer).
+Seven knobs shape *how* the voice sounds without changing *what* it says. For most knobs 1 is the tuned voice and 0 switches that trait off (all at 0 is
+a perfectly clean, rather lifeless synthesizer); `--warmth` is tuned to 0.4 and
+`--room` to 0.07, the values measured on the original voice.
 
 | Knob | Range | What it does |
 |---|---|---|
@@ -87,7 +87,7 @@ rather lifeless synthesizer).
 | `--grit` | 0-2 | loudness flutter, and overtones that bloom when it gets loud |
 | `--legato` | 0-2 | how much notes ring into each other |
 | `--warmth` | 0-2 | rounds off the highs, a little more body |
-| `--room` | 0-1 | a small room around the voice (0 = dry, the default) |
+| `--room` | 0-1 | a small room around the voice: notes ring on softly (0 = completely dry) |
 | `--body` | 0-2 | the low second voice that hums along under the whistles |
 | `--air` | 0-2 | the fine shimmer high above the buzzing sounds (8-10 kHz) |
 

@@ -158,8 +158,10 @@ through to `v.rng`, so `v.uniform(...)`, `v.random()`, `v.choice(...)`,
 bools and non-numbers raise a ValueError naming the knob; unknown knobs raise.
 
 **Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth`, `body`,
-`air` (0-2, default 1 = the tuned voice, 0 = that trait off) and `room` (0-1,
-default 0, because the references are dry). `body` is the level of the low
+`air` (0-2; default 1 = the tuned voice, 0 = that trait off - except `warmth`,
+whose tuned default is 0.4) and `room` (0-1, default 0.07). Both of those
+defaults were measured on the clean references (design addendum e): the
+originals ring on softly after each note and are brighter than warmth 1. `body` is the level of the low
 second voice, `air` the level of the 8-10 kHz shimmer over the buzzing sounds;
 they were added last, so they are the last letters (`B`, `A`) of the file-name
 tag. Neither draws extra randomness, so at 0 the rest of the sound is unchanged. All four at 0 is the clean, lifeless v1 kind
@@ -228,8 +230,9 @@ at most +-1.5 semitones. Moods: `happy`, `hello`, `curious`, `excited`, `sad`,
 `angry`, `bored`, `worried`, `amazed`, `cheer`, `play`.
 
 **Finishing (`render.finish`).** `warm` (from 2.5 kHz up -2.5 dB/octave x
-warmth, +1.5 dB x warmth around 500 Hz), `room` (fixed-seed 0.22 s decaying
-noise impulse response, wet 0.35 x amount), 3 ms fades, peak to 0.708 (-3 dBFS),
+warmth, +1.5 dB x warmth around 500 Hz), `room` (fixed-seed decaying-noise
+impulse response, time constant 62 ms, always a 0.3 s tail when on, wet 0.35 x
+amount), 3 ms fades, peak to 0.708 (-3 dBFS),
 40 ms lead and 80 ms tail of silence. `scanner_loop()` skips fades, padding and
 room so the file loops seamlessly.
 
@@ -334,6 +337,14 @@ way when sounds are added or deliberately changed, and bump the folder name
   community; no sound-by-sound verdict was given. `purr`, `babble` and
   `stairs` were measured from the noisiest part of the reference and are the
   least certain.
+- Exact folder, first listen (2026-11-25): "Wow. Ours sound pretty much exact
+  now. Just ... a bit more thin ... like played through a speaker with less
+  rounded-full sound. We are really almost there." Answered with the measured
+  room tail and the brighter top (new defaults room 0.07, warmth 0.4); not yet
+  heard. `exact/ours_previous_thinner/` keeps the earlier rendering for A/B.
+  If it is still thin, next suspects: missing clicks/noisy note starts, lines
+  quieter than -40 dB, and that single lines are played as near-pure tones
+  where the original lines are slightly rough.
 - First v4 listen (2026-11-25): the user said the top-end shimmer "really
   misses" (so it was added) and asked for the one-off clips, the private exact
   folder and for the old sounds to get the new elements. No verdict yet on the

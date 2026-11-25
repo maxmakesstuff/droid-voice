@@ -23,7 +23,7 @@ def warm(y, amount):
     return np.fft.irfft(Y * 10.0 ** (db / 20.0), L)[:len(y)]
 
 
-_ROOM_SECONDS = 0.22
+_ROOM_SECONDS = 0.30         # the tail is always this long, whatever is played
 
 
 def room(y, amount):
@@ -34,7 +34,7 @@ def room(y, amount):
     r = np.random.default_rng(20261124)
     M = int(SR * _ROOM_SECONDS)
     t = np.arange(M) / SR
-    ir = r.normal(0.0, 1.0, M) * np.exp(-t / 0.045)
+    ir = r.normal(0.0, 1.0, M) * np.exp(-t / 0.062)      # measured: the ringing falls ~14 dB per 100 ms
     ir[:int(SR * 0.006)] = 0.0                       # the first reflection arrives after 6 ms
     ir = np.convolve(ir, np.ones(6) / 6.0, mode="same")   # reflections are duller than the voice
     ir /= np.sqrt((ir ** 2).sum())

@@ -379,3 +379,23 @@ is by analogy, not by measurement, and was done at the owner's request.
 
 With `body` 0 and `air` 0 the notes themselves are as before (the random
 streams moved, so files are not sample-identical to v3).
+
+
+## Addendum 2026-11-25 (e): why the voice sounded thin - room and top end
+
+Playing the reference phrases through the synthesizer (a private listening
+test) the owner found the result "pretty much exact", only thinner, "like a
+speaker with less rounded, full sound". Two measurable causes:
+
+- **The originals are not dry.** After a note stops, the level falls by about
+  28 dB at once and then decays evenly in all bands by ~14 dB per 100 ms (a
+  reverberation time of roughly 0.4 s). `render.room` now decays at that rate
+  (time constant 62 ms, fixed 0.3 s tail) and the `room` knob defaults to 0.07,
+  which gives that level.
+- **The top end was filtered more than theirs.** Band by band (46 clips,
+  energy-weighted) our renderings were level with the originals up to 1.4 kHz
+  and then fell away: -1 dB at 1.4-4 kHz, -2.7 dB at 4-5.6 kHz, -3.6 dB at
+  5.6-8 kHz, -6 dB at 8-11 kHz - the shape of the warmth filter. The `warmth`
+  knob now defaults to 0.4 (1 dB per octave above 2.5 kHz instead of 2.5), which
+  leaves about -2 to -3 dB above 4 kHz, part of which is detail the listening
+  test does not follow. Warmth 1 is the earlier, darker voice.

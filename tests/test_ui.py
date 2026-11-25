@@ -64,7 +64,7 @@ def test_render_payload_matches_the_command_line_tool():
     wav = ui.base64.b64decode(p["wav"])
     assert wav[:4] == b"RIFF" and wav[44:] == ui.dv.to_int16(ui.dv.say("yes", 3, 0.5)).tobytes()
     custom = dict(ui.cli.builtin_character(), grit=1.5)
-    assert ui.render_payload("block", "bell", 2, 0.5, custom)["file"] == "block_bell_s2_L100G150T100W100R000B100A100.wav"
+    assert ui.render_payload("block", "bell", 2, 0.5, custom)["file"] == "block_bell_s2_L100G150T100W040R007B100A100.wav"
 
 
 def test_spectrogram_survives_very_short_audio():
@@ -138,7 +138,7 @@ def test_keep_and_save_voice_over_http():
             ui.OUT_DIR = os.path.join(d, "out")
             ui.cli.CHARACTER_FILE = os.path.join(d, "voice.json")
             code, r = _post(base + "/api/keep", {"kind": "mood", "name": "yes", "seed": 2, "energy": 0.5, "grit": 1.5})
-            assert code == 200 and r["file"] == "yes_e050_s2_L100G150T100W100R000B100A100.wav" and r["files"] == [r["file"]]
+            assert code == 200 and r["file"] == "yes_e050_s2_L100G150T100W040R007B100A100.wav" and r["files"] == [r["file"]]
             code, wav = _get(base + "/out/" + r["file"])
             assert code == 200 and wav[:4] == b"RIFF"
             assert json.loads(_get(base + "/api/kept")[1])["files"] == [r["file"]]

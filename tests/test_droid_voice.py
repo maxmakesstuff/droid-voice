@@ -128,7 +128,7 @@ def test_every_mood_stays_a_sensible_length():
         for energy in (0.0, 0.5, 1.0):
             for seed in range(120):
                 secs = len(droid_voice.say(mood, seed, energy)) / SR
-                assert 0.15 <= secs <= 5.0, (mood, energy, seed, secs)
+                assert 0.15 <= secs <= 5.5, (mood, energy, seed, secs)
 
 
 def test_say_is_deterministic_and_seeds_differ():
@@ -241,8 +241,8 @@ def test_character_knobs_change_the_sound_but_not_what_is_said():
             assert len(other) == len(base), (mood, knob)        # same phrase, same timing
             if not (knob == "legato" and mood in NO_RING):   # those have no ring-over
                 assert not np.array_equal(other, base), (mood, knob)
-        wet = droid_voice.say(mood, 5, character={"room": 1.0})
-        assert len(wet) > len(base), mood                       # a room only adds a tail
+        dry = droid_voice.say(mood, 5, character={"room": 0.0})
+        assert len(base) > len(dry), mood                       # a room only adds a tail
 
 
 def test_no_knob_moves_when_things_start():
@@ -318,14 +318,14 @@ def test_warmth_darkens_and_room_adds_a_tail():
         bright = _centroid(droid_voice.say(mood, 1, character={"warmth": 0}))
         warm = _centroid(droid_voice.say(mood, 1, character={"warmth": 2}))
         assert warm < bright, mood
-    dry, wet = droid_voice.say("yes", 1), droid_voice.say("yes", 1, character={"room": 1})
+    dry, wet = droid_voice.say("yes", 1, character={"room": 0}), droid_voice.say("yes", 1, character={"room": 1})
     assert len(wet) > len(dry)
     assert abs(np.abs(wet).max() - render.PEAK) < 0.01
 
 
 def test_knobs_are_clamped_and_unknown_ones_refused():
     v = dsp.Voice(1, life=99, grit=-3, room=float("nan"), warmth=None)
-    assert (v.life, v.grit, v.room, v.warmth) == (2.0, 0.0, 0.0, 1.0)
+    assert (v.life, v.grit, v.room, v.warmth) == (2.0, 0.0, dsp.KNOBS["room"][0], dsp.KNOBS["warmth"][0])
     assert set(v.character()) == set(dsp.KNOBS)
     try:
         droid_voice.say("happy", 1, character={"sparkle": 1})
@@ -344,7 +344,7 @@ def test_line_overlaps_notes():
 
 def test_block_takes_a_character():
     a, b = droid_voice.block("bell", 1), droid_voice.block("bell", 1, character=CLEAN)
-    assert len(a) == len(b) and not np.array_equal(a, b)
+    assert len(a) > len(b) and not np.array_equal(a[:len(b)], b)     # (the clean voice has no room tail)
 
 
 # ---- rendering -------------------------------------------------------------

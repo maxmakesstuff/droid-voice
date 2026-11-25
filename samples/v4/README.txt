@@ -20,6 +20,10 @@ compare_without_low_voice/
 compare_without_shimmer/
                 the same for the fine 8-10 kHz shimmer (air 0)
 
+compare_dry_and_darker/
+                the same phrases without the soft ringing after each note and
+                with the earlier, darker top end (room 0, warmth 1)
+
 New in v4: under the whistled notes a low second voice now hums along (the
 "body" knob), a fine shimmer sits high above the buzzing and bright sounds
 (the "air" knob), and sixteen new sounds built from two tones bending each
