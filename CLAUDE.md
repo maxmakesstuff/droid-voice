@@ -45,10 +45,15 @@ layout (a note at its top says so).
    Tests enforce all of this.
 5. **The default voice is approved by ear - do not change how existing sounds
    render** unless the user asks or a new ear verdict/measurement justifies it.
-   After any refactor, re-render the files in `samples/v3/` and check they are
-   byte-identical (see "Checking nothing changed").
+   After any refactor, re-render the files in `samples/v4/` and check they are
+   byte-identical (see "Checking nothing changed"). (On 2026-11-25 the user
+   asked for the older, reference-less sounds to receive the low second voice
+   and the shimmer as well, "so they all fit together" - done by analogy, see
+   design addendum d; that is why v4 differs from v3 almost everywhere.)
 6. **Ears are kind:** no loud sustained energy above ~2.5 kHz; low notes stay
-   nearly pure. The robot's speaker is small and close to people.
+   nearly pure. The robot's speaker is small and close to people. (Exception
+   by the user's explicit wish, 2026-11-25: the faint 8-10 kHz shimmer - "it
+   really misses" - is in, at its measured level, behind the `air` knob.)
 
 ## The two things that make the voice (learned from clean references)
 
@@ -122,6 +127,7 @@ samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner
 docs/design.md      design document + addenda with every recipe's numbers
 docs/approved_spike.py   the first ear-approved throwaway spike (history only)
 out/, character.json     written by the tool; git-ignored
+exact/              PRIVATE, git-ignored: make_exact.py + its output (see below)
 ```
 
 ## Commands
@@ -151,10 +157,12 @@ through to `v.rng`, so `v.uniform(...)`, `v.random()`, `v.choice(...)`,
 `v.integers(...)` work. Knobs are clamped; NaN/None fall back to the default;
 bools and non-numbers raise a ValueError naming the knob; unknown knobs raise.
 
-**Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth`, `body`
-(0-2, default 1 = the tuned voice, 0 = that trait off) and `room` (0-1, default
-0, because the references are dry). `body` is the level of the low second
-voice; it was added last, so it is the last letter (`B`) of the file-name tag. All four at 0 is the clean, lifeless v1 kind
+**Character knobs (`dsp.KNOBS`).** `life`, `grit`, `legato`, `warmth`, `body`,
+`air` (0-2, default 1 = the tuned voice, 0 = that trait off) and `room` (0-1,
+default 0, because the references are dry). `body` is the level of the low
+second voice, `air` the level of the 8-10 kHz shimmer over the buzzing sounds;
+they were added last, so they are the last letters (`B`, `A`) of the file-name
+tag. Neither draws extra randomness, so at 0 the rest of the sound is unchanged. All four at 0 is the clean, lifeless v1 kind
 of voice (not sample-identical to v1: seeds map to different phrases since the
 two random streams were introduced).
 
@@ -209,6 +217,7 @@ of roughly 1. Exact numbers are in the code and `docs/design.md`.
 | `tumble` | a 3.1 kHz note, then 11-14 tiny steps down to ~1.1 kHz |
 | `zips` | two very quick rising flicks, then an overdriven buzzing low note |
 | `ticks`, `rattle` | percussion: soft low "tok"s; a fast "drrrr" at 258 Hz |
+| `warble`, `wawa`, `fanfare`, `fan`, `growl`, `drone` | one-of-a-kind figures from single reference clips (see design addendum c) |
 | `scanner` | scanner-lamp hum: 25 tones between 1.5 and 7.1 kHz all buzzing at 70 Hz, slow swell, a 5250 Hz blip every ~0.455 s, band-limited to 0.9-8 kHz; `loop=True` folds the end into the start |
 
 **Moods (`phrases.py`).** `(v, energy) -> audio`. Energy 0..1 (0.5 neutral)
@@ -226,7 +235,8 @@ room so the file loops seamlessly.
 
 **CLI.** File names: `<mood>_e<energy*100>_s<seed>.wav`, `block_<name>_s<seed>.wav`,
 `scanner_loop_<sec>s_s<seed>.wav`; a non-default character appends e.g.
-`_L100G150T100W100R030B100` (Life, Grit, legaTo, Warmth, Room, Body in hundredths).
+`_L100G150T100W100R030B100A100` (Life, Grit, legaTo, Warmth, Room, Body, Air in
+hundredths).
 `character.json` (UI "Save as my voice") is the starting character;
 `DROID_VOICE_CHARACTER` overrides its path.
 
@@ -237,6 +247,24 @@ localhost/127.0.0.1, whose Origin is foreign, or with `Sec-Fetch-Site:
 cross-site`; file names must match `^[A-Za-z0-9_.-]+\.wav$`; request bodies are
 capped at 4096 bytes; every input is validated in `parse_request`. New moods
 and blocks appear in the UI automatically (it reads `MOODS`/`BLOCKS`).
+
+## The private "exact" folder
+
+`exact/` is git-ignored and must never be committed or shared: it holds
+note-for-note renderings of the reference clips (and copies of the clips). The
+user asked for it (2026-11-25) as the most useful way to give feedback: play
+`exact/original/<clip>.wav`, then `exact/ours/<clip>.wav`.
+
+`exact/make_exact.py <folder of reference WAVs>` is fully automatic: it follows
+every clear spectral line of a clip (up to 16 per frame, down to -40 dB) and
+plays each as one of our `tone` notes, replaces buzzing blocks (many lines side
+by side in 1.1-3.3 kHz) with the block recipe, and plays the rough 3.4-5.2 kHz
+cloud of chatter with the chatter voice; then `finish()` with the default
+character. It does not use the generative blocks (sing, pew, ...), so feedback
+on it speaks about the *voices* (purity, wobble, overdrive, warmth, block,
+shimmer, levels), not about the phrase grammar. Known limits: no clicks or
+noise, very dense or quiet detail dropped, the 12 s emote clip skipped. If the
+folder is missing on a new machine, recreate the script from this description.
 
 ## Adding a sound - the checklist
 
@@ -265,11 +293,13 @@ python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with 
 `samples/v4` was made with: every mood `--seed 1 --count 4` (into
 `phrases/<mood>/`), every block except scanner `--seed 1 --count 2` (into
 `single_sounds/`), `--block scanner --seed 1` and `--scanner-loop 6 --seed 1`
-(into `scanner/`); plus `compare_without_low_voice/`: moods whistle and trot and
-block tune, `--seed 1 --count 2 --body 0`. Regenerate the whole folder the same
+(into `scanner/`); plus `compare_without_low_voice/`: moods whistle, trot, hello,
+excited, yes `--seed 1 --count 2 --body 0` and blocks tune, glide, bell, sweep,
+word `--seed 1 --body 0`; and `compare_without_shimmer/`: moods cheer (`--count
+4`) and happy (`--count 2`) and blocks burr, arch, chirp, babble, chatter, all
+`--seed 1 --air 0`. Regenerate the whole folder the same
 way when sounds are added or deliberately changed, and bump the folder name
-(`v5`) if earlier files change. From v3 to v4 only sounds containing `tune` or
-`arch` changed (72 of 90 files stayed byte-identical); v3 is in the git history.
+(`v5`) if earlier files change. v3 is in the git history (commit f1f2128).
 
 ## Lessons already paid for
 
@@ -304,14 +334,20 @@ way when sounds are added or deliberately changed, and bump the folder name
   community; no sound-by-sound verdict was given. `purr`, `babble` and
   `stairs` were measured from the noisiest part of the reference and are the
   least certain.
-- v4 (2026-11-25, from the clean references: FM voice, low second voice, ten
-  new blocks, six new moods): not heard by the user yet. The low second voice
+- First v4 listen (2026-11-25): the user said the top-end shimmer "really
+  misses" (so it was added) and asked for the one-off clips, the private exact
+  folder and for the old sounds to get the new elements. No verdict yet on the
+  final v4 (FM voice, low second voice, shimmer, sixteen new blocks, six new
+  moods, old sounds brought in line). The low second voice
   is the leading candidate for the "missing 5 %" (fullness) on whistled sounds.
   `samples/v4/compare_without_low_voice/` exists for exactly that A/B.
 
 ## Open items
 
-- **Next:** get the user's ear verdict on v4, especially the low second voice.
+- **Next:** get the user's ear verdict on v4 (low second voice, shimmer, new
+  sounds) and their clip-by-clip feedback from the private `exact/` folder;
+  then fix the voices accordingly. Movement sounds and the 12 s emote
+  performance are out of scope by the user's decision (2026-11-25).
 - Still to do from the clean reference kit (74 clips; 47 voice clips were all
   looked at, the recipes above cover their recurring elements):
   - the older blocks (glide, word, question, boopbip, chirp, bell, sweep) were
@@ -324,10 +360,11 @@ way when sounds are added or deliberately changed, and bump the folder name
   - the 12-second emote performance (built from existing blocks: stepped
     chatter, a five-step rising sweep, falling pews, a final whee) and its
     Foley track.
-  - details seen but not built: the 8-10 kHz shimmer over many sounds (left out
-    on purpose, see rule 6); the alternating strong/weak sidebands of the held
-    "aah" (plain FM gets close, not exact); the vowel-like "wa-wa-ow" with
-    moving colour; a rich rising glide ending on a held bright note.
+  - details seen but not built: the alternating strong/weak sidebands of the
+    held "aah" (plain FM gets close, not exact); the bright variant of chatter
+    whose notes carry odd overtones (1.4 / 4.2 / 7 kHz - the two chatter
+    whistles are probably the 1st and 3rd overtone of one source); the wavy,
+    slowly moving texture of the original shimmer (ours is steadier).
 - Variants once offered for the missing 5 %: more grit (1.5), more life (1.5),
   warmer (warmth 2), small room (0.3), and grit 1.4 + warmth 1.6 + room 0.2.
   None was picked.

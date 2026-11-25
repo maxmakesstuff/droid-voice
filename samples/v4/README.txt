@@ -9,15 +9,22 @@ phrases/        whole utterances, one folder per mood, four takes each:
                 whistle, trot, grumble, babble, scan,
                 angry, bored, worried, amazed, cheer, play      (new in v4)
 single_sounds/  the building blocks on their own, two takes each. New in v4:
-                burr, sing, moan, wow, swoop, pew, tumble, zips, ticks, rattle
+                burr, sing, moan, wow, swoop, pew, tumble, zips, ticks, rattle,
+                warble, wawa, fanfare, fan, growl, drone
 scanner/        the hum of the scanner lamp (short version and seamless loop)
 compare_without_low_voice/
-                a few whistle phrases rendered with the new low second voice
-                switched off (body 0), to compare with the same file names in
-                phrases/ and single_sounds/
+                some phrases and single sounds rendered with the new low second
+                voice switched off (body 0), to compare with the same file
+                names in phrases/ and single_sounds/
+
+compare_without_shimmer/
+                the same for the fine 8-10 kHz shimmer (air 0)
 
 New in v4: under the whistled notes a low second voice now hums along (the
-"body" knob), and ten new sounds built from two tones bending each other.
+"body" knob), a fine shimmer sits high above the buzzing and bright sounds
+(the "air" knob), and sixteen new sounds built from two tones bending each
+other. The older sounds received the low voice and the shimmer as well, so the
+whole voice hangs together.
 
 File names say how a file was made: <mood>_e<energy>_s<seed>.wav
 (e050 = neutral energy, s3 = take number 3).

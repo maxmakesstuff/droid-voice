@@ -6,7 +6,16 @@ many syllables, how often accents and chirps happen, which blocks get picked -
 and never the inner recipe of a block.
 """
 from . import blocks as B
-from .dsp import Line, cat, sil, tone
+from .dsp import Line, cat, sil
+from .dsp import tone as _plain_tone
+
+
+def tone(v, points, ms, amp=1.0, **kw):
+    """A sung note; whistled ones (above 1 kHz) carry the low second voice."""
+    y = _plain_tone(v, points, ms, amp, **kw)
+    if max(f for _, f in points) > 1000.0:
+        y = y + B._under(v, points, ms, amp, 0.45, r=kw.get("r", 20.0))      # (same length: same ms, no ring)
+    return y
 
 
 def _tempo(energy):
@@ -168,6 +177,9 @@ def angry(v, energy):
     """Quick rising flicks into a buzzing low note, then a rattle or a clipped
     whistle - cross, and saying so."""
     t = _tempo(energy)
+    roll = v.random()
+    if roll < 0.2:                                       # a muttered growl says it all
+        return B.growl(v)
     parts = [B.zips(v), sil(v.uniform(30, 60) / t)]
     roll = v.random()
     if roll < 0.4:
@@ -183,7 +195,10 @@ def angry(v, energy):
 
 def bored(v, energy):
     """A long 'peeew' that peters out in a stutter, or a held, hollow 'aaah'."""
-    if v.random() < 0.55:
+    roll = v.random()
+    if roll < 0.15:
+        return cat(B.drone(v), sil(v.uniform(150, 250)), B.hoot(v, 0.6))
+    if roll < 0.6:
         return B.pew(v, _count(v, 5, 8, energy))
     parts = [B.sing_call(v)]
     if v.random() < 0.4:
@@ -216,6 +231,11 @@ def cheer(v, energy):
     """'pi-BRRT pi-BRRT' - buzzing blocks under bright notes, often rounded off
     with a 'whee' or a few happy 'tok's."""
     t = _tempo(energy)
+    lead = v.random()
+    if lead < 0.15:
+        return B.fan(v)
+    if lead < 0.3:
+        return B.fanfare(v)
     parts = [B.burrs(v, _count(v, 2, 5, energy), 200.0 / t)]
     roll = v.random()
     if roll < 0.35:
@@ -228,7 +248,8 @@ def cheer(v, energy):
 def play(v, energy):
     """A buzz, a hoot and two swoops - 'come on, play with me'."""
     t = _tempo(energy)
-    parts = [B.burr(v), sil(v.uniform(200, 300) / t), B.hoot(v), sil(v.uniform(120, 200) / t),
+    opening = B.warble(v) if v.random() < 0.4 else (B.wawa(v) if v.random() < 0.3 else B.burr(v))
+    parts = [opening, sil(v.uniform(200, 300) / t), B.hoot(v), sil(v.uniform(120, 200) / t),
              B.swoop(v, 1 + int(v.random() < 0.4 + 0.4 * energy), 365.0 / t)]
     return cat(*parts)
 

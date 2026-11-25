@@ -21,6 +21,19 @@ def _jit(v, pct):
     return 1.0 + v.uniform(-pct, pct) / 100.0
 
 
+# ---- the second voice ---------------------------------------------------------
+def _under(v, points, ms, amp=1.0, level=0.63, r=20.0, ring=0.0):
+    """The low second voice under a whistled note: a soft, nearly pure tone about
+    three octaves below it (an eighth of its pitch; under lower notes it stays
+    around 200 Hz). In the real voice it is almost as loud as the whistle, which
+    is a large part of why that voice sounds full. The body knob sets its level."""
+    top = max(f for _, f in points)
+    div = 8.0 if top > 1700.0 else 6.8
+    y = tone(v, [(u, max(f / div, 150.0)) for u, f in points], ms, level * amp, h=(1.0, 0.04), a=10.0, r=r,
+             drive=0.4, ring=ring, kick=0.2)
+    return min(v.body, 2.0) * y
+
+
 # ---- chatter: the "talking" -------------------------------------------------
 # Two whistles sharing one modulator, like a songbird's two-part voice: a nearly
 # pure low whistle (~845 Hz) and a rough, fluttering high whistle (~3.9 kHz).
@@ -71,7 +84,11 @@ def chat_syl(v, ms, lo, hi, fm=150.0, idx_hi=2.2, idx_lo=0.18, mix=0.6, amp=1.0,
     y = y / max(np.abs(y).max(), 1e-9) * ring_over(v, N, n(lean) if lean else 0)
     drive = (3.4 if accent else 0.25 + 0.9 * amp) * v.grit
     # part of the flutter is put back after the overdrive, which otherwise irons it flat
-    return amp * saturate(y, drive, bias=0.15) * (1.0 - 0.35 * d * (1.0 - pulse))
+    out = amp * saturate(y, drive, bias=0.15) * (1.0 - 0.35 * d * (1.0 - pulse))
+    if accent:      # accents sparkle: a faint, rough copy of the low whistle far up (its fifth overtone)
+        shine = np.sin(5.0 * osc(f_lo) + ih * m) * env(N, attack, release, swell) * flutter_hi
+        out = out + min(v.air, 2.0) * 0.3 * amp * shine
+    return out
 
 
 def chatter(v, n_syl=9, tempo=1.0, accent_p=0.16):
@@ -141,7 +158,9 @@ def glide_run(v, n_syl=6, tempo=1.0):
             amp, rel = (1.0 if edge else v.uniform(0.2, 0.7)), 20.0
         gap = v.uniform(16, 48)
         ms, gap = ms / tempo, gap / tempo
-        line.add(tone(v, pts, ms, amp, r=rel, drive=0.9, ring=min(gap * 0.8, 30.0)), advance_ms=ms)
+        ring = min(gap * 0.8, 30.0)
+        line.add(tone(v, pts, ms, amp, r=rel, drive=0.9, ring=ring) + _under(v, pts, ms, amp, 0.5, r=rel, ring=ring),
+                 advance_ms=ms)
         line.rest(gap)
     return line.out()
 
@@ -151,7 +170,8 @@ def glide_word(v, low=610.0, peak=1500.0, end=700.0, ms=640.0):
     j = _jit(v, 5)
     pts = [(0.0, low * j), (v.uniform(0.18, 0.26), peak * j * _jit(v, 4)),
            (0.45, peak * j * 0.67), (1.0, end * j)]
-    return tone(v, pts, ms * _jit(v, 12), 1.0, h=(1.0, 0.1, 0.04), a=14.0, r=80.0, drive=1.2)
+    ms = ms * _jit(v, 12)
+    return tone(v, pts, ms, 1.0, h=(1.0, 0.1, 0.04), a=14.0, r=80.0, drive=1.2) + _under(v, pts, ms, 1.0, 0.45, r=80.0)
 
 
 def glide_question(v):
@@ -159,7 +179,8 @@ def glide_question(v):
     j = _jit(v, 5)
     hum = tone(v, [(0.0, 360 * j), (0.5, 380 * j), (1.0, 430 * j)], 330 * _jit(v, 10), 1.0,
                h=(1.0, 0.7, 0.35, 0.15), a=16.0, r=40.0, drive=1.0, ring=50.0)
-    ask = tone(v, [(0.0, 1030 * j), (0.45, 1550 * j), (1.0, 1520 * j)], 160 * _jit(v, 10), 0.5, drive=0.9)
+    ask_pts, ask_ms = [(0.0, 1030 * j), (0.45, 1550 * j), (1.0, 1520 * j)], 160 * _jit(v, 10)
+    ask = tone(v, ask_pts, ask_ms, 0.5, drive=0.9) + _under(v, ask_pts, ask_ms, 0.5, 0.5)
     return Line().add(hum, advance_ms=len(hum) * 1000.0 / SR - 50.0).rest(v.uniform(45, 70)).add(ask).out()
 
 
@@ -225,7 +246,15 @@ def chirp(v, lo=1750.0, hi=3700.0, ms=115.0, amp=0.7):
     shadow[:N] += y
     shadow[lag:] += 0.45 * min(v.grit, 1.6) * y
     shadow = shadow / max(np.abs(shadow).max(), 1e-9)
-    return amp * saturate(shadow, 0.35 * v.grit)
+    out = amp * saturate(shadow, 0.35 * v.grit)
+    # the low second voice underneath, and a little shimmer on top (as on the 'whee')
+    ms_n = N * 1000.0 / SR
+    low = _under(v, [(0.0, lo), (1.0, hi)], ms_n, amp, 0.45, r=30.0)
+    shine = fm(v, [(0.0, 9100.0), (1.0, 9700.0)], ms_n, 150.0, 4.0, 0.12 * amp, ratio=False, a=8.0, r=30.0, drive=0.2,
+               kick=0.0)
+    M = min(N, len(low), len(shine))
+    out[:M] += low[:M] + min(v.air, 2.0) * shine[:M] * shape[:M]
+    return out
 
 
 def thump(v, f=390.0, ms=60.0, amp=0.36):
@@ -277,7 +306,11 @@ def bell(v, f=2075.0, ms=350.0, amp=1.0, bend=0.0):
         y += level * np.sin(osc(fp) + v.uniform(0.0, 6.28)) * breathe(v, N, roam, 22.0) * own
     e = env(N, 16.0, 45.0, punch(v, N, 0.35, 35.0) * (0.92 + 0.08 * np.sin(2.0 * np.pi * 3.3 * t)))
     y = y * e
-    return amp * saturate(y / max(np.abs(y).max(), 1e-9), 0.6 * v.grit)
+    out = amp * saturate(y / max(np.abs(y).max(), 1e-9), 0.6 * v.grit)
+    low = _under(v, [(0.0, f), (1.0, f)], ms, amp, 0.45, r=45.0)
+    M = min(N, len(low))
+    out[:M] += low[:M]
+    return out
 
 
 def bell_call(v, calls=2):
@@ -298,21 +331,8 @@ def sweep(v, ms=400.0):
     (anything louder or higher hurts on a small speaker)."""
     j = _jit(v, 4)
     pts = [(0.0, 700 * j), (0.3, 1050 * j), (0.62, 1750 * j), (0.74, 2100 * j), (0.84, 2050 * j), (1.0, 1600 * j)]
-    y = tone(v, pts, ms, 1.0, h=(1.0, 0.06), a=12.0, r=60.0, drive=1.3)
+    y = tone(v, pts, ms, 1.0, h=(1.0, 0.06), a=12.0, r=60.0, drive=1.3) + _under(v, pts, ms, 1.0, 0.45, r=60.0)
     return y * np.interp(np.linspace(0.0, 1.0, len(y)), [0.0, 0.5, 0.75, 1.0], [1.0, 0.9, 0.6, 0.55])
-
-
-# ---- the second voice ---------------------------------------------------------
-def _under(v, points, ms, amp=1.0, level=0.63, r=20.0, ring=0.0):
-    """The low second voice under a whistled note: a soft, nearly pure tone about
-    three octaves below it (an eighth of its pitch; under lower notes it stays
-    around 200 Hz). In the real voice it is almost as loud as the whistle, which
-    is a large part of why that voice sounds full. The body knob sets its level."""
-    top = max(f for _, f in points)
-    div = 8.0 if top > 1700.0 else 6.8
-    y = tone(v, [(u, f / div) for u, f in points], ms, level * amp, h=(1.0, 0.04), a=10.0, r=r, drive=0.4,
-             ring=ring, kick=0.2)
-    return min(v.body, 2.0) * y
 
 
 # ---- tune: the whistled signature phrase -------------------------------------
@@ -384,6 +404,9 @@ def arch(v, big=True, hum=True, amp=1.0, tail=None):
     # the top is the quiet part: loud highs sting
     u = np.linspace(0.0, 1.0, len(y))
     y = y * np.interp(u, [0.0, 0.3, 0.5, 0.75, 1.0], [0.8, 1.0, 0.6, 1.0, 0.7])
+    shine = fm(v, [(0.0, 9100.0 * j), (1.0, 9700.0 * j)], ms, 150.0, 4.0, 0.2 * amp, ratio=False, a=14.0, r=45.0,
+               drive=0.2, kick=0.0)
+    y = y + min(v.air, 2.0) * shine * np.interp(u, [0.0, 0.3, 0.5, 0.75, 1.0], [0.8, 1.0, 0.6, 1.0, 0.7])
     k = _jit(v, 4)
     low = tone(v, [(0.0, 205 * k), (0.2, 335 * k), (0.45, 370 * k), (0.62, 290 * k), (0.75, 420 * k), (1.0, 495 * k)],
                ms + 25.0, 0.7 * amp, h=(1.0, 0.05), a=20.0, r=50.0, drive=0.6, kick=0.2)
@@ -468,6 +491,10 @@ def _buzz(v, ms, f0, formants, amp=1.0, glide=1.0, a=10.0, r=25.0, rough=0.0):
         w = 0.004 + sum(g * np.exp(-0.5 * ((fk - c) / b) ** 2) for c, b, g in formants)
         if w > 0.008:
             y += w * np.cos(k * ph)
+    shine = np.zeros(N)                           # the shimmer: a few of the click train's overtones far up
+    for k in range(int(8500.0 / f0), int(9700.0 / f0) + 1):
+        shine += np.cos(k * ph)
+    y = y + min(v.air, 2.0) * 0.05 * shine
     if rough:                                     # every second click weaker: a rattle an octave down
         y = y * (1.0 - rough * min(v.grit, 1.5) * (0.5 - 0.5 * np.cos(0.5 * ph)))
     y = y * env(N, a, r, punch(v, N, 0.3) * breathe(v, N, 0.3, 14.0))
@@ -510,6 +537,7 @@ def stairs(v, tempo=1.0):
         ms = v.uniform(235, 275) / tempo
         y = tone(v, [(0.0, lo * j), (1.0, hi * j)], ms, 0.7 + 0.15 * i, h=h, a=45.0, r=70.0, drive=0.35,
                  ring=40.0, kick=0.0)
+        y = y + _under(v, [(0.0, lo * j), (1.0, hi * j)], ms, 0.7 + 0.15 * i, 0.4, r=70.0, ring=40.0)
         line.add(y, advance_ms=ms)
         line.rest(v.uniform(55, 85) / tempo)
     return line.out()
@@ -583,7 +611,7 @@ def _burr_block(v, ms, amp=1.0, centre=2140.0):
     hard that it spreads into an even band from about 1.2 to 3.1 kHz. It switches
     on and off sharply."""
     return fm(v, [(0.0, centre), (1.0, centre)], ms, v.uniform(137.0, 159.0), 6.0, amp, ratio=False,
-              a=4.0, r=9.0, drive=0.3, kick=0.1)
+              a=4.0, r=9.0, drive=0.3, kick=0.1, air=(centre * 4.25, 6.0, 0.36))
 
 
 def burr(v, ms=None, amp=1.0):
@@ -606,7 +634,8 @@ def burrs(v, reps=4, period=200.0):
                    a=10.0, r=25.0, drive=0.5, kick=0.2)
         line.add(min(v.body, 2.0) * low, advance_ms=0.0)
         line.pos = start + n(v.uniform(18.0, 30.0))
-        line.add(fm(v, [(0.0, 2960 * j), (1.0, 3000 * j)], v.uniform(55.0, 70.0), 0.105, 0.5, 0.45, a=6.0, r=14.0))
+        line.add(fm(v, [(0.0, 2960 * j), (1.0, 3000 * j)], v.uniform(55.0, 70.0), 0.105, 0.5, 0.45, a=6.0, r=14.0,
+                    air=(9300.0 * j, 1.5, 0.7)))
         line.add(_burr_block(v, v.uniform(85.0, 110.0), 1.0, 2140.0 * j))
         line.pos = start + n(period * _jit(v, 4))
     return line.out()
@@ -767,6 +796,96 @@ def rattle(v, reps=5, period=62.0):
     return line.out()
 
 
+# ---- one-of-a-kind figures --------------------------------------------------------
+def _hops(v, lo, hi, n_hops, rise=True):
+    """A list of contour points that hop between random pitches, drifting from
+    `lo` to `hi` - a warble."""
+    base = lo * (hi / lo) ** (np.arange(n_hops) / max(n_hops - 1.0, 1.0))
+    hz = base * v.uniform(0.86, 1.16, n_hops)
+    pos = np.repeat(np.arange(n_hops + 1) / float(n_hops), 2)[1:-1]
+    return list(zip(pos, np.repeat(hz, 2)))
+
+
+def warble(v):
+    """A low 'dup', then the low voice rising under a quick, bubbling scramble of
+    high notes - a curious little 'b-blrrip?'"""
+    j = _jit(v, 4)
+    dup = _tick(v, 262 * j, 246 * j, 95.0, 0.8)
+    N = int(v.integers(7, 10))
+    high = fm(v, _hops(v, 2450 * j, 3650 * j, N), N * v.uniform(13.0, 16.0), 0.1, 0.6, 0.8, a=5.0, r=25.0,
+              drive=0.4)
+    high = high * _tremble(v, len(high), v.uniform(26.0, 32.0), 0.7)
+    low = tone(v, [(0.0, 363 * j), (0.4, 430 * j), (0.8, 560 * j), (1.0, 700 * j)], 125.0, 0.85, h=(1.0, 0.06),
+               a=10.0, r=30.0, drive=0.6, kick=0.2)
+    return Line().add(dup).rest(v.uniform(130, 170)).add(min(v.body, 2.0) * low, advance_ms=0.0).add(high).out()
+
+
+def wawa(v):
+    """A talking 'wa-wa-ow': the low voice arches up and sinks while a second
+    note above it flips to and fro, then a tiny low hum."""
+    j = _jit(v, 4)
+    low = fm(v, [(0.0, 300 * j), (0.2, 400 * j), (0.33, 610 * j), (0.42, 686 * j), (0.6, 600 * j), (0.78, 486 * j),
+                 (0.92, 320 * j), (1.0, 215 * j)], v.uniform(470, 540), 1.37, [(0.0, 0.5), (0.4, 0.9), (1.0, 0.3)],
+             1.0, a=25.0, r=90.0, drive=0.6)
+    flips = [(0.0, 2150), (0.19, 2150), (0.2, 2370), (0.29, 2370), (0.3, 1620), (0.48, 1590), (0.5, 2030),
+             (0.58, 2030), (0.6, 1470), (0.68, 1470), (0.7, 2150), (0.8, 1910), (1.0, 1930)]
+    top = tone(v, [(u, f * j) for u, f in flips], 290.0 * _jit(v, 8), 0.45, h=(1.0, 0.05), a=12.0, r=40.0, drive=0.5)
+    hum = tone(v, [(0.0, 160 * j), (1.0, 152 * j)], v.uniform(170, 230), 0.4, h=(1.0, 0.15, 0.05), a=20.0, r=60.0,
+               drive=0.6, kick=0.1)
+    line = Line().add(low, advance_ms=110.0).add(top)
+    line.pos = len(low)
+    return line.rest(v.uniform(20, 50)).add(hum).out()
+
+
+def fanfare(v):
+    """A rich low note that swells up and sinks, then two held, buzzing notes -
+    one, and one higher. 'ooOOoo - bzzz, bzzz!'"""
+    j = _jit(v, 3)
+    swell = tone(v, [(0.0, 234 * j), (0.07, 560 * j), (0.14, 770 * j), (0.2, 620 * j), (0.32, 873 * j), (0.45, 850 * j),
+                     (0.7, 640 * j), (1.0, 305 * j)], v.uniform(470, 530), 1.0, h=(1.0, 0.05, 0.22, 0.14, 0.05),
+                 a=14.0, r=90.0, drive=0.7)
+    one = fm(v, [(0.0, 1990 * j), (0.5, 2000 * j), (1.0, 2300 * j)], v.uniform(190, 230), 105.0, 2.0, 0.8, ratio=False,
+             a=8.0, r=25.0, drive=0.4, air=(8600.0, 3.0, 0.1))
+    two = fm(v, [(0.0, 2660 * j), (1.0, 2640 * j)], v.uniform(150, 190), 0.1, 0.6, 0.8, a=8.0, r=35.0, drive=0.4)
+    return Line().add(swell).rest(v.uniform(25, 50)).add(one).rest(v.uniform(70, 110)).add(two).out()
+
+
+def fan(v):
+    """A drum-roll of five low taps, then two rich, glowing notes that slide
+    upward - excitement boiling over."""
+    j = _jit(v, 3)
+    line = Line()
+    for _ in range(5):
+        line.add(_tick(v, 650 * j, 640 * j, 48.0, v.uniform(0.6, 0.8)), advance_ms=62.0 * _jit(v, 4))
+    h = (0.45, 1.0, 0.1, 0.1, 0.1, 0.15, 0.1, 0.1, 0.12, 0.12)
+    a = tone(v, [(0.0, 430 * j), (0.5, 560 * j), (1.0, 640 * j)], v.uniform(240, 280), 0.9, h=h, a=20.0, r=40.0,
+             drive=0.6, ring=30.0)
+    b = tone(v, [(0.0, 480 * j), (0.4, 700 * j), (0.7, 750 * j), (1.0, 600 * j)], v.uniform(280, 330), 1.0, h=h,
+             a=20.0, r=70.0, drive=0.6)
+    return line.add(a, advance_ms=len(a) * 1000.0 / SR - 30.0).rest(v.uniform(20, 40)).add(b).out()
+
+
+def growl(v):
+    """An angry mutter that climbs, snaps up into a whistle, and ends on two
+    short, flat notes."""
+    j = _jit(v, 3)
+    mutter = fm(v, [(0.0, 610 * j), (0.25, 595 * j), (0.45, 830 * j), (0.62, 1040 * j), (0.8, 970 * j), (1.0, 1000 * j)],
+                v.uniform(430, 490), 63.0, 1.3, 1.0, ratio=False, a=14.0, r=25.0, drive=1.4)
+    snap = tone(v, [(0.0, 1380 * j), (0.25, 1500 * j), (0.6, 2400 * j), (0.85, 3090 * j), (1.0, 3150 * j)],
+                v.uniform(170, 200), 0.6, h=(1.0, 0.06), a=8.0, r=25.0, drive=0.7)
+    one = tone(v, [(0.0, 703 * j), (1.0, 680 * j)], v.uniform(110, 140), 0.8, h=(1.0, 0.12, 0.05), a=8.0, r=25.0, drive=1.0)
+    two_pts, two_ms = [(0.0, 1934 * j), (1.0, 1885 * j)], v.uniform(110, 140)
+    two = tone(v, two_pts, two_ms, 0.7, h=(1.0, 0.05), a=8.0, r=30.0, drive=0.7) + _under(v, two_pts, two_ms, 0.7, 0.5, r=30.0)
+    return (Line().add(mutter).add(snap).rest(v.uniform(50, 80)).add(one).rest(v.uniform(60, 90)).add(two).out())
+
+
+def drone(v):
+    """A short, reedy, buzzing note that leans upward - 'nnnn?'"""
+    j = _jit(v, 4)
+    return fm(v, [(0.0, 414 * j), (0.4, 414 * j), (0.75, 470 * j), (1.0, 535 * j)], v.uniform(300, 360), 1.0,
+              [(0.0, 4.2), (0.6, 3.4), (1.0, 1.5)], 1.0, a=12.0, r=110.0, drive=0.5, shape=[(0.0, 1.0), (0.6, 0.8), (1.0, 0.3)])
+
+
 # name -> a ready-to-audition version of each block
 BLOCKS = {
     "chatter": lambda v: chatter(v, 10),
@@ -796,4 +915,10 @@ BLOCKS = {
     "zips": zips,
     "ticks": ticks,
     "rattle": rattle,
+    "warble": warble,
+    "wawa": wawa,
+    "fanfare": fanfare,
+    "fan": fan,
+    "growl": growl,
+    "drone": drone,
 }

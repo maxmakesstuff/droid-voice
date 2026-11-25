@@ -332,3 +332,50 @@ the top quiet (the `swoop` fades as it rises).
 mechanical noise, a different kind of synthesis; a real robot makes its own),
 and the twelve-second emote performance (it is made of the blocks above:
 stepped chatter, a five-step rising sweep, falling "pew"s, a final "whee").
+
+
+## Addendum 2026-11-25 (c): the shimmer, and six one-of-a-kind figures
+
+**Shimmer (`air` knob).** The earlier decision to leave the 8-10 kHz shimmer out
+was reversed after listening: without it the buzzing sounds lack sparkle.
+Measured against everything below 5.5 kHz: over the buzzing block -18 dB at
+7-8.5 kHz, -12 dB at 8.5-10 kHz, -22 dB at 10-12 kHz; over the bright note before
+it -11 dB at 8.5-10 kHz; over the rising "whee" about -22 dB. Plain whistled
+notes, the "peeew" and ordinary chatter have none. It is built as a faint copy
+of the note far up (block: 4.25 x its centre, index 6) shaken by the same second
+tone; `fm(..., air=(Hz, index, level))`. Levels are set so that the finished
+sound (after the warmth filter) matches the measurement.
+
+**One-of-a-kind figures** (each seen once or a few times): `warble` (a low
+"dup", then 7-9 random hops of ~14 ms drifting from 2.45 to 3.65 kHz over the
+low voice rising 363 to 700 Hz, shivering at ~29 Hz), `wawa` (low voice 300 to
+686 to 215 Hz as FM with ratio 1.37, a second note flipping between about 2.1
+and 1.5 kHz, a 156 Hz hum), `fanfare` (rich swell 234 to 873 to 305 Hz, then
+buzzing held notes at ~2.0 kHz with a 105 Hz modulator and at 2.64 kHz), `fan`
+(five taps at 650 Hz every 62 ms, two rich rising notes whose second overtone
+is the loudest), `growl` (600 to 1040 Hz with a 63 Hz modulator, overdriven,
+snapping up to 3.15 kHz, then flat notes at 700 and 1930 Hz), `drone` (414 to
+535 Hz, FM ratio 1, high index). They appear as options inside the moods
+`angry`, `bored`, `cheer` and `play`.
+
+
+## Addendum 2026-11-25 (d): the older sounds brought in line
+
+So that the whole voice hangs together, the sounds that have no clean
+reference of their own received the two elements found in the clean ones. This
+is by analogy, not by measurement, and was done at the owner's request.
+
+- **Low second voice** (`_under`, never below 150 Hz, level 0.4-0.5 of the note):
+  under every note of `glide`, under `word`, the asking note of `question`,
+  `sweep`, `bell` (259 Hz under the 2075 Hz tone), `chirp`, the three `stairs`
+  notes, and under the whistled notes (above 1 kHz) of the moods `yes`, `no`,
+  `alert` and `sad`. Sounds that are themselves low (boop, hoot, ping, gallop,
+  thump) are the low voice already and were left alone.
+- **Shimmer** (`air`): on chatter *accents* (a rough copy of the low whistle at
+  its fifth overtone, about 5-6 kHz - the clean reference shows accents with
+  odd overtones), on `chirp` (as on the "whee") and faintly on the buzz voice
+  (`purr`, `babble`: overtones of the click train at 8.5-9.7 kHz). Ordinary
+  chatter syllables and plain whistled notes carry none, as measured.
+
+With `body` 0 and `air` 0 the notes themselves are as before (the random
+streams moved, so files are not sample-identical to v3).

@@ -77,7 +77,7 @@ happen, and a small overall pitch shift (at most 1.5 semitones either way).
 
 ## Character
 
-Six knobs shape *how* the voice sounds without changing *what* it says. 1 is
+Seven knobs shape *how* the voice sounds without changing *what* it says. 1 is
 the tuned voice; 0 switches that trait off (all at 0 is a perfectly clean,
 rather lifeless synthesizer).
 
@@ -89,14 +89,15 @@ rather lifeless synthesizer).
 | `--warmth` | 0-2 | rounds off the highs, a little more body |
 | `--room` | 0-1 | a small room around the voice (0 = dry, the default) |
 | `--body` | 0-2 | the low second voice that hums along under the whistles |
+| `--air` | 0-2 | the fine shimmer high above the buzzing sounds (8-10 kHz) |
 
 ```bash
 python3 cli.py --mood happy --seed 3 --grit 1.5 --room 0.3
 ```
 
 A character that differs from the built-in one is added to the file name
-(`happy_e050_s3_L100G150T100W100R030B100.wav`: Life, Grit, legaTo, Warmth, Room,
-Body in hundredths), so the name still says how to make the file again. If
+(`happy_e050_s3_L100G150T100W100R030B100A100.wav`: Life, Grit, legaTo, Warmth,
+Room, Body, Air in hundredths), so the name still says how to make the file again. If
 `character.json` exists in this folder (the UI's "Save as my voice" writes it),
 the command-line tool starts from those values; delete the file to go back to
 the built-in voice. That file is your personal setting and is git-ignored.
@@ -105,7 +106,8 @@ the built-in voice. That file is your personal setting and is git-ignored.
 
 `chatter`, `glide`, `word`, `question`, `boopbip`, `chirp`, `bell`, `sweep`,
 `tune`, `arch`, `hoot`, `ping`, `gallop`, `purr`, `babble`, `stairs`, `scanner`,
-`burr`, `sing`, `moan`, `wow`, `swoop`, `pew`, `tumble`, `zips`, `ticks`, `rattle`.
+`burr`, `sing`, `moan`, `wow`, `swoop`, `pew`, `tumble`, `zips`, `ticks`, `rattle`,
+`warble`, `wawa`, `fanfare`, `fan`, `growl`, `drone`.
 Their recipes are in `droid_voice/blocks.py`; the numbers behind them are
 explained in [`docs/design.md`](docs/design.md). They were tuned by ear, so
 change them by listening, not by reasoning.

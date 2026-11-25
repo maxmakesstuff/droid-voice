@@ -76,7 +76,7 @@ def test_boopbip_is_carried_by_the_low_boop():
 
 
 def test_bell_rings_at_its_fundamental():
-    y = blocks.bell(_rng(1))
+    y = blocks.bell(_rng(1, body=0))           # (the note itself, without the low second voice)
     assert abs(_peak_hz(y) - 2075) / 2075 < 0.02
 
 
@@ -186,7 +186,7 @@ def test_sad_is_darker_than_excited():
 def test_yes_rises_and_no_falls():
     for seed in range(5):
         for mood, sign in (("yes", 1), ("no", -1)):
-            y = droid_voice.say(mood, seed)
+            y = droid_voice.say(mood, seed, character={"body": 0.0})      # the whistles alone
             body = y[np.abs(y) > 0.02 * np.abs(y).max()]
             half = len(body) // 2
             first, second = _peak_hz(body[:half]), _peak_hz(body[half:])
@@ -289,7 +289,7 @@ def test_clean_voice_is_a_steady_pure_note_and_life_makes_it_wander():
 
 def test_grit_grows_overtones_and_flutter():
     def above_6k(grit):
-        return np.mean([_band_share(blocks.chatter(_rng(s, grit=grit), 8), 6000, 20000) for s in range(4)])
+        return np.mean([_band_share(blocks.chatter(_rng(s, grit=grit, air=0), 8), 6000, 20000) for s in range(4)])
     assert above_6k(0.0) < 1e-6 < above_6k(1.0) < above_6k(2.0)
 
 
@@ -444,7 +444,7 @@ def test_scanner_loop_is_seamless_and_has_no_padding():
 
 def test_new_sounds_keep_their_length_whatever_the_knobs_say():
     for name in list(droid_voice.BLOCKS)[8:]:
-        lengths = {len(droid_voice.block(name, 4, {k: x})) for k in ("life", "grit", "legato", "warmth", "body")
+        lengths = {len(droid_voice.block(name, 4, {k: x})) for k in ("life", "grit", "legato", "warmth", "body", "air")
                    for x in (0.0, 1.0, 2.0)}
         assert len(lengths) == 1, (name, lengths)
 
@@ -474,7 +474,7 @@ def test_fm_note_spreads_with_its_index():
 
 def test_burr_is_a_block_between_1_and_3_khz():
     for seed in range(5):
-        assert _band_share(blocks._burr_block(_rng(seed), 110.0), 1000, 3300) > 0.9
+        assert _band_share(blocks._burr_block(_rng(seed, air=0), 110.0), 1000, 3300) > 0.9    # (without its shimmer)
 
 
 def test_new_figures_move_the_way_they_should():
@@ -491,6 +491,16 @@ def test_new_figures_move_the_way_they_should():
         assert _centroid(y[third:2 * third]) > 2.0 * _centroid(y[:third // 2])     # climbs to the middle
         assert 200 <= _peak_hz(blocks.rattle(_rng(seed))) <= 420
         assert _peak_hz(blocks.ticks(_rng(seed))) <= 1000
+
+
+def test_air_knob_adds_only_the_shimmer_up_high():
+    for name in ("burr", "arch"):
+        dull = droid_voice.block(name, 2, {"air": 0.0, "warmth": 0.0})
+        airy = droid_voice.block(name, 2, {"air": 1.0, "warmth": 0.0})
+        assert len(dull) == len(airy), name
+        assert _band_share(airy, 7000, 12000) > 4 * _band_share(dull, 7000, 12000), name
+    y = blocks._burr_block(_rng(1, warmth=0), 110.0)
+    assert 0.05 < _band_share(y, 8000, 10500) < 0.3          # ends up about -12 dB under the block once warmed
 
 
 if __name__ == "__main__":

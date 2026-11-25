@@ -128,8 +128,8 @@ def test_all_writes_the_starter_set():
         r = run("--all", "--out", d)
         assert r.returncode == 0, r.stderr
         names = wavs(d)
-        assert len(names) == 20 * 3 + 27, len(names)
-        assert sum(n.startswith("block_") for n in names) == 27
+        assert len(names) == 20 * 3 + 33, len(names)
+        assert sum(n.startswith("block_") for n in names) == 33
 
 
 def test_list_names_everything():
@@ -140,7 +140,8 @@ def test_list_names_everything():
                  "whistle", "trot", "grumble", "babble", "scan",
                  "tune", "arch", "hoot", "ping", "gallop", "purr", "stairs", "scanner",
                  "angry", "bored", "worried", "amazed", "cheer", "play",
-                 "burr", "sing", "moan", "wow", "swoop", "pew", "tumble", "zips", "ticks", "rattle"):
+                 "burr", "sing", "moan", "wow", "swoop", "pew", "tumble", "zips", "ticks", "rattle",
+                 "warble", "wawa", "fanfare", "fan", "growl", "drone"):
         assert name in r.stdout, name
 
 
@@ -163,7 +164,7 @@ def test_character_flags_tag_the_file_name_and_change_the_sound():
         assert run("--mood", "yes", "--seed", "2", "--out", d).returncode == 0
         r = run("--mood", "yes", "--seed", "2", "--grit", "1.5", "--room", "0.3", "--out", d)
         assert r.returncode == 0, r.stderr
-        tagged = "yes_e050_s2_L100G150T100W100R030B100.wav"
+        tagged = "yes_e050_s2_L100G150T100W100R030B100A100.wav"
         assert wavs(d) == ["yes_e050_s2.wav", tagged]
         assert open(os.path.join(d, tagged), "rb").read() != open(os.path.join(d, "yes_e050_s2.wav"), "rb").read()
         assert "grit 1.5" in r.stdout
@@ -172,7 +173,7 @@ def test_character_flags_tag_the_file_name_and_change_the_sound():
 def test_character_flags_are_clamped_and_blocks_take_them():
     with tempfile.TemporaryDirectory() as d:
         assert run("--block", "bell", "--seed", "1", "--life", "99", "--warmth", "-4", "--out", d).returncode == 0
-        assert wavs(d) == ["block_bell_s1_L200G100T100W000R000B100.wav"]
+        assert wavs(d) == ["block_bell_s1_L200G100T100W000R000B100A100.wav"]
 
 
 def test_saved_voice_file_is_used_and_flags_override_it():
@@ -182,7 +183,7 @@ def test_saved_voice_file_is_used_and_flags_override_it():
             f.write('{"grit": 0.5, "legato": 2}')
         run("--mood", "no", "--seed", "1", "--out", d, voice_file=voice)
         run("--mood", "no", "--seed", "2", "--grit", "1", "--out", d, voice_file=voice)
-        assert wavs(d) == ["no_e050_s1_L100G050T200W100R000B100.wav", "no_e050_s2_L100G100T200W100R000B100.wav"]
+        assert wavs(d) == ["no_e050_s1_L100G050T200W100R000B100A100.wav", "no_e050_s2_L100G100T200W100R000B100A100.wav"]
         with open(voice, "w") as f:
             f.write("this is not json")
         assert run("--mood", "no", "--seed", "3", "--out", d, voice_file=voice).returncode == 0
