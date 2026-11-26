@@ -4,7 +4,8 @@ __pycache__/
 .venv/
 venv/
 
-# what the tool writes while you work
+# what the tool writes: every WAV is generated on your own machine, none is shipped
+samples/
 out/
 character.json
 
@@ -17,12 +18,6 @@ ref/
 *.m4a
 *.flac
 *.ogg
-
-# note-for-note renderings of reference clips, for private listening tests only
-exact/
-
-# sounds the owner keeps for their own robot and does not publish
-private/
 
 # machine-specific notes for the coding assistant
 CLAUDE.local.md

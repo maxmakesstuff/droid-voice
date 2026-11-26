@@ -128,8 +128,8 @@ def test_all_writes_the_starter_set():
         r = run("--all", "--out", d)
         assert r.returncode == 0, r.stderr
         names = wavs(d)
-        assert len(names) == 20 * 3 + 33, len(names)
-        assert sum(n.startswith("block_") for n in names) == 33
+        assert len(names) == 20 * 3 + 34, len(names)
+        assert sum(n.startswith("block_") for n in names) == 34
 
 
 def test_list_names_everything():
@@ -215,6 +215,29 @@ def test_state_and_library():
         assert "greet" in folders and "low_battery" in folders and len(folders) >= 50
         assert wavs(os.path.join(d, "library", "greet")) == ["state_greet_e050_s1.wav", "state_greet_e050_s2.wav"]
         assert "states:" in run("--list").stdout
+
+
+def test_scores_and_walk():
+    with tempfile.TemporaryDirectory() as d:
+        r = run("--exact", "happy_010", "--out", d)
+        assert r.returncode == 0, r.stderr
+        assert wavs(d) == ["exact_happy_010.wav"]
+        r = run("--exact", "nonsense", "--out", d)
+        assert r.returncode == 2 and "unknown score" in r.stderr
+        r = run("--walk", "--out", d)
+        assert r.returncode == 0, r.stderr
+        names = wavs(os.path.join(d, "walk"))
+        assert len(names) == 4 + 6 and "walk_loop_normal_360ms_s1.wav" in names and "walk_step_left_1.wav" in names
+        with wave.open(os.path.join(d, "walk", "walk_loop_normal_360ms_s1.wav")) as w:
+            assert w.getnframes() == round(8 * 0.36 * w.getframerate())           # exactly 8 steps: it loops
+        r = run("--walk-loop", "99", "--out", d)
+        assert r.returncode == 2 and "--walk-loop" in r.stderr
+        assert "scores:" in run("--list").stdout
+
+
+def test_default_output_folder_is_samples():
+    r = run("--help")
+    assert "samples/" in r.stdout
 
 
 if __name__ == "__main__":

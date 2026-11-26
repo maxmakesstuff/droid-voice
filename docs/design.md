@@ -430,3 +430,39 @@ seed, energy, character)` renders one; `say()` accepts state names too. The
 gestures are the existing blocks and voices, unchanged, plus a few small
 helpers in `compose.py` made of the same notes (`_note`, `_notes`, `_slide`,
 `_trill`, `_pip`, `_low`, `_aah`, `_sigh`, `_buzz_note`).
+
+
+## Addendum 2026-11-26 (b): scores, the walking sound, and no audio in the repository
+
+**Policy.** On the owner's decision (taken after legal advice) the repository
+ships *plans* and no audio: recipes, scores and tools. All WAVs - including the
+ones that used to live in `samples/` - are rendered locally with
+`python3 cli.py --samples`; `samples/` is git-ignored and `docs/samples.sha256`
+lists the checksums of the reference set. The earlier anti-goal ("no traced
+copies of specific phrases") is replaced by: no audio, of any kind, in the
+repository.
+
+**Scores.** `tools/transcribe.py` writes a recording down as a score: every
+clear spectral line (up to 16 per frame, down to -40 dB) becomes a note with a
+pitch curve and a loudness curve; many strong lines side by side in 1.1-3.3 kHz
+become a buzzing block (centre, buzz rate); a cloud of lines in 3.4-5.2 kHz
+becomes a stretch of rough chatter. `droid_voice/exact_scores.json` holds the
+46 scores made from the clean reference clips; `droid_voice.exact(name)` plays
+one with the ordinary voices and finishing. These are the "exact" phrases the
+owner judged "pretty much exact" by ear.
+
+**The walking sound** (`droid_voice/walk.py`). Measured from a very noisy
+recording by stacking about 60 walking cycles (fold the spectrogram modulo the
+cycle length found by autocorrelating the 0.6-3 kHz envelope; median per phase;
+subtract the 15th percentile per frequency). Three stretches agreed: partials
+at 668, 1098, 1550, 2218 and 345 Hz (0, -3, -8, -4, -10 dB); the pitch climbs
+from 0.89 x over ~120 ms, holds ~100 ms; the other foot 4 % higher and softer;
+cycle 0.72 s at normal pace, 0.90 s slow, 0.50 s fast, with the main partial
+moving only from ~650 to ~700 Hz. First version sounded dull to the owner
+("the higher notes that give it a head-bobbing feel are missing"); normalising
+each frequency by its own median over the cycle then showed a bright accent
+setting in as the whine peaks and outlasting it by ~0.1 s: 2.6-4.8 kHz at
+-7 to -9 dB against the whine, 4.8-6.2 kHz at -10 (with a line near 5.6 kHz),
+6.2-8 kHz at -14, 8-10 kHz at -19 to -23. It is built as shaped noise plus a
+note at 8.3 x the main partial, scaled by the `air` knob. A steady ~11 kHz
+line in the recording was taken for an artefact and left out.

@@ -24,14 +24,20 @@ layout (a note at its top says so).
 
 ## Hard rules
 
-1. **No reference audio in this repository, ever.** No recordings of Disney's
+1. **No audio in this repository, ever - neither reference recordings nor
+   rendered WAVs.** (Policy since 2026-11-26, the owner's decision after legal
+   advice: the repo ships plans - recipes, scores, tools - and everybody renders
+   locally. Scores transcribed from reference clips ARE shipped, as numbers, in
+   `droid_voice/exact_scores.json`; the earlier rule against traced phrases no
+   longer applies.) What follows still holds for recordings:
+   **No reference audio in this repository.** No recordings of Disney's
    droids or of any game/film, no slices, no spectrogram images of them, no
    tools that trace and resynthesize a specific recording. References are used
    only to *measure general properties* (pitches, rates, durations, band
    levels) and to tune by ear. They live outside the repo (`.gitignore` blocks
    `reference/`, `*.mp3`, `*.m4a` and friends as a second line of defence).
-   Only numbers go into code and docs. `samples/` contains only files this
-   synthesizer rendered.
+   Only numbers go into code and docs. `samples/` is git-ignored: it is where
+   every rendered WAV lands (`cli.py --samples` builds the full tree).
 2. **Synthesis core = numpy + standard library only.** It must run on the
    robot's pinned stack: Python 3.9+, numpy 1.26.4. No scipy, no newer-only
    numpy APIs. (scipy/matplotlib are fine in throwaway analysis scripts outside
@@ -45,8 +51,8 @@ layout (a note at its top says so).
    Tests enforce all of this.
 5. **The default voice is approved by ear - do not change how existing sounds
    render** unless the user asks or a new ear verdict/measurement justifies it.
-   After any refactor, re-render the files in `samples/v4/` and check they are
-   byte-identical (see "Checking nothing changed"). (On 2026-11-25 the user
+   After any refactor, check the rendered samples against
+   `docs/samples.sha256` (see "Checking nothing changed"). (On 2026-11-25 the user
    asked for the older, reference-less sounds to receive the low second voice
    and the shimmer as well, "so they all fit together" - done by analogy, see
    design addendum d; that is why v4 differs from v3 almost everywhere.)
@@ -118,17 +124,23 @@ droid_voice/        the synthesizer package (numpy only, no hardware imports)
   blocks.py         one function per building block; BLOCKS dict
   phrases.py        moods = small grammars over blocks; MOODS dict
   compose.py        the composer: GESTURES, STATES (54 robot states), compose()
+  exact.py          plays scores; exact_scores.json = 46 written-down phrases
+  walk.py           the walking sound: step(), steps(), walk_loop(), walk_step()
   render.py         warm, room, finish, transpose, to_int16, write_wav
-  __init__.py       say(), express(), block(), scanner_loop(), exports
+  __init__.py       say(), express(), block(), exact(), walk_loop(), walk_step(),
+                    scanner_loop(), exports
 cli.py              command-line tool (file naming, saved character, --bench)
+tools/transcribe.py writes scores from recordings (numpy only; needs your WAVs)
 ui.py, ui.html      local browser workbench (stdlib HTTP server, one page)
 tests/              test_droid_voice.py, test_cli.py, test_ui.py (no pytest)
-samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/)
-samples/library/    the state library: 54 folders, 5 takes each (cli.py --library)
+samples/            GIT-IGNORED. All rendered WAVs: phrases/, single_sounds/,
+                    scanner/, library/ (54 states x 5), exact/ (46 scores),
+                    walk/ - rebuilt by `python3 cli.py --samples`
+docs/samples.sha256 checksums of that reference set (the frozen voice)
 docs/design.md      design document + addenda with every recipe's numbers
 docs/approved_spike.py   the first ear-approved throwaway spike (history only)
-out/, character.json     written by the tool; git-ignored
-exact/              PRIVATE, git-ignored: make_exact.py + its output (see below)
+character.json      written by the UI; git-ignored
+reference/          GIT-IGNORED: local copies of reference recordings (if any)
 ```
 
 ## Commands
@@ -139,7 +151,10 @@ python3 cli.py --list
 python3 cli.py --mood happy --seed 3 --play
 python3 cli.py --block tune --seed 1 --count 2
 python3 cli.py --state joy --count 5 --play    # the composer
-python3 cli.py --library --out samples         # rebuilds samples/library
+python3 cli.py --samples                       # rebuilds the whole samples/ tree
+python3 cli.py --exact happy_010 --play        # a score
+python3 cli.py --walk                          # walking loops + single steps
+python3 tools/transcribe.py reference/voice    # rewrites the scores from recordings
 python3 cli.py --all                       # 3 of every mood + every block, seeds 1..
 python3 cli.py --scanner-loop 6            # seamless scanner hum for the robot
 python3 cli.py --bench                     # render speed; run on a Pi for stage 2
@@ -271,40 +286,32 @@ cross-site`; file names must match `^[A-Za-z0-9_.-]+\.wav$`; request bodies are
 capped at 4096 bytes; every input is validated in `parse_request`. New moods
 and blocks appear in the UI automatically (it reads `MOODS`/`BLOCKS`).
 
-## The private "exact" folder
+## Scores and the walking sound
 
-`exact/` is git-ignored and must never be committed or shared: it holds
-note-for-note renderings of the reference clips (and copies of the clips). The
-user asked for it (2026-11-25) as the most useful way to give feedback: play
-`exact/original/<clip>.wav`, then `exact/ours/<clip>.wav`.
+**Scores (`exact.py`, `exact_scores.json`, `tools/transcribe.py`).** A score is
+a list of events: `pure` notes and `chatter` stretches with `pitch`
+[[position, Hz], ...] and `loudness` curves, and `block`s with `centre_hz` and
+`buzz_hz`; each with `at_ms`, `ms`, `level`; plus a `seed`. `exact(name)` plays
+it: notes via `tone` (h=(1, 0.04), drive 0.5), chatter via `fm` (155 Hz, index
+2.2), blocks via `fm` (index 6, shimmer at 4.25 x centre), then `finish`. The
+46 shipped scores were transcribed from the clean reference clips and are what
+the user judged "pretty much exact"; they are the yardstick for the voice. The
+transcriber follows up to 16 spectral lines per frame down to -40 dB, links
+them across frames (6 % tolerance, 2 frames of grace), detects blocks (>= 6
+strong lines in 1.1-3.3 kHz) and the chatter cloud (>= 4 in 3.4-5.2 kHz).
+Re-transcribing changes the scores slightly (and their checksums); do it only
+on purpose. Known limits: no clicks or noise; the 12 s emote clip is skipped.
 
-`exact/make_exact.py <folder of reference WAVs>` is fully automatic: it follows
-every clear spectral line of a clip (up to 16 per frame, down to -40 dB) and
-plays each as one of our `tone` notes, replaces buzzing blocks (many lines side
-by side in 1.1-3.3 kHz) with the block recipe, and plays the rough 3.4-5.2 kHz
-cloud of chatter with the chatter voice; then `finish()` with the default
-character. It does not use the generative blocks (sing, pew, ...), so feedback
-on it speaks about the *voices* (purity, wobble, overdrive, warmth, block,
-shimmer, levels), not about the phrase grammar. Known limits: no clicks or
-noise, very dense or quiet detail dropped, the 12 s emote clip skipped. If the
-folder is missing on a new machine, recreate the script from this description.
-
-## The private walk sound
-
-`private/` is git-ignored like `exact/`: the user keeps what is in it for their
-own robot and does not publish it. `private/walk.py` makes the walking sound
-(the motor whine of each step), rebuilt 2026-11-26 from a very noisy video by
-stacking ~60 walking cycles so the crowd noise averaged out (fold the
-spectrogram modulo the cycle length found by autocorrelating the 0.6-3 kHz
-envelope, take the median per phase, subtract the 15th percentile per
-frequency). The recipe and every measured number are in the script's own
-docstring; in short: five fixed partials on 668 Hz, the pitch climbing ~12 %
-into each step, the other foot 4 % higher and softer, steps closer together
-(not faster playback) when walking faster. It writes seamless loops for four
-paces and single left/right steps to `out/walk/`. Not heard by the user yet;
-the source was noisy, so loudness shape and roughness are the least certain.
-If the folder is missing on a new machine, rebuild the script from this
-description.
+**Walk (`walk.py`).** Recipe and all measured numbers are in the module
+docstring and design addendum 2026-11-26 (b). `step()` = whine (5 partials on
+668 Hz, pitch climbing in, roughness, whirr) + bright accent (shaped noise
+2.6-10 kHz and a note at 8.3 x, scaled by `air`); `steps()` lays them every
+`step_ms`, alternating feet; `walk_loop()` wraps the tail for a seamless loop;
+`walk_step()` is one finished step for triggering per foot contact (the
+recommended way on a robot). Block `walk` = 8 steps for audition. The user's
+verdict on the first version: missing the "higher notes that give it a
+head-bobbing feel", duller than the original - answered with the accent; the
+accented version is not heard yet.
 
 ## Adding a sound - the checklist
 
@@ -323,21 +330,19 @@ description.
 
 ## Checking nothing changed
 
-Re-render the samples and compare them byte for byte:
+The voice is frozen. After any change that should not alter it:
 
 ```bash
-export DROID_VOICE_CHARACTER=/nonexistent.json
-python3 cli.py --mood happy --seed 1 --count 4 --out /tmp/chk   # then cmp with samples/v4/phrases/happy/
+DROID_VOICE_CHARACTER=/nonexistent.json python3 cli.py --samples --out /tmp/chk >/dev/null
+(cd /tmp/chk && shasum -a 256 -c /path/to/repo/docs/samples.sha256 | grep -v ': OK')   # no output = identical
 ```
 
-`samples/v4` was made with: every mood `--seed 1 --count 4` (into
-`phrases/<mood>/`), every block except scanner `--seed 1 --count 2` (into
-`single_sounds/`), `--block scanner --seed 1` and `--scanner-loop 6 --seed 1`
-(into `scanner/`). (The A/B `compare_*` folders were removed at the user's request
-once the voice was final; `--body 0`, `--air 0`, `--room 0 --warmth 1` recreate
-them.) Regenerate the whole folder the same
-way when sounds are added or deliberately changed, and bump the folder name
-(`v5`) if earlier files change. v3 is in the git history (commit f1f2128).
+(Checksums are bit-exact on the machine they were made on - macOS, Python 3.13,
+numpy 2.x; another numpy build may differ in the last bit. Then compare audio
+numerically instead.) When sounds are added or deliberately changed, rebuild
+`samples/` and regenerate the list:
+`(cd samples && find . -name '*.wav' | sort | xargs shasum -a 256) > docs/samples.sha256`.
+The whole tree uses fixed seeds: moods 1-4, blocks 1-2, states 1-5, walk seed 1.
 
 ## Lessons already paid for
 
@@ -372,19 +377,17 @@ way when sounds are added or deliberately changed, and bump the folder name
   community; no sound-by-sound verdict was given. `purr`, `babble` and
   `stairs` were measured from the noisiest part of the reference and are the
   least certain.
-- **FINAL (2026-11-25, after hearing the room + brighter top in `exact/ours`):
+- **FINAL (2026-11-25, after hearing the room + brighter top in the exact renderings):
   "We have reached finality! We will keep the voices exactly like that."** The
   voice - defaults life 1, grit 1, legato 1, warmth 0.4, room 0.07, body 1,
   air 1, and every recipe as of this commit - is frozen. Do not change how any
-  existing sound renders unless the user asks. `samples/v4` was re-rendered
-  from scratch and verified byte-identical (146 files), so it has exactly the
-  quality heard in `exact/ours`. New sounds may be added; they must use the same
+  existing sound renders unless the user asks; `docs/samples.sha256` pins it. New sounds may be added; they must use the same
   voices and finishing.
 - Exact folder, first listen (2026-11-25): "Wow. Ours sound pretty much exact
   now. Just ... a bit more thin ... like played through a speaker with less
   rounded-full sound. We are really almost there." Answered with the measured
   room tail and the brighter top (new defaults room 0.07, warmth 0.4); not yet
-  heard. `exact/ours_previous_thinner/` keeps the earlier rendering for A/B.
+  heard at that point (`--room 0 --warmth 1` recreates the thinner version).
   If it is still thin, next suspects: missing clicks/noisy note starts, lines
   quieter than -40 dB, and that single lines are played as near-pure tones
   where the original lines are slightly rough.
@@ -394,7 +397,7 @@ way when sounds are added or deliberately changed, and bump the folder name
   final v4 (FM voice, low second voice, shimmer, sixteen new blocks, six new
   moods, old sounds brought in line). The low second voice
   is the leading candidate for the "missing 5 %" (fullness) on whistled sounds.
-  `samples/v4/compare_without_low_voice/` exists for exactly that A/B.
+  (`--body 0` renders without it, for A/B.)
 
 ## Open items
 
@@ -405,6 +408,10 @@ way when sounds are added or deliberately changed, and bump the folder name
   gap: about twice as many note starts per second as the originals (choppier).
   If the user finds it too busy: use fewer staccato gestures (`notes`, `trill`,
   `chat`, `toks`) in the pools, or lengthen single gestures.
+- 2026-11-26: reorganised on the user's instruction: no audio in git, all WAVs
+  land in `samples/` (ignored), exact clones under `samples/exact/`, their
+  scores and the walk recipe shipped as blueprints. All 416 files that used to
+  be in git re-render byte-identically.
 - **Next:** the voice is final (see verdicts). What remains is optional: more
   sounds or moods on request, stage 2 (live on the robot), a licence, making
   the repository public. Movement sounds and the 12 s emote
@@ -446,7 +453,8 @@ way when sounds are added or deliberately changed, and bump the folder name
 - Commit with clear messages ending in the `Co-Authored-By` line the session
   provides. This repository has a GitHub remote; push when the user asks for
   work to be shared or published, and say so when you do.
-- Never commit `out/`, `character.json`, reference material or personal paths.
+- Never commit audio of any kind (`samples/`, `reference/`), `character.json`
+  or personal paths.
   Machine-specific notes (where the references are on this computer) belong in
   `CLAUDE.local.md`, which is git-ignored.
 - Report in plain language, lead with where the files are and what to listen

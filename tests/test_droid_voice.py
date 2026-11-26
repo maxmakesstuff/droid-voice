@@ -542,6 +542,50 @@ def test_say_also_speaks_states_and_refuses_unknown_names():
             raise AssertionError("expected a ValueError")
 
 
+# ---- scores and the walking sound ----
+def test_every_score_plays_and_is_repeatable():
+    names = list(droid_voice.scores())
+    assert len(names) >= 40
+    for name in names:
+        y = droid_voice.exact(name)
+        assert np.all(np.isfinite(y)) and abs(np.abs(y).max() - render.PEAK) < 0.01, name
+        assert 0.3 <= len(y) / SR <= 7.0, name
+    assert np.array_equal(droid_voice.exact(names[0]), droid_voice.exact(names[0]))
+    try:
+        droid_voice.exact("no-such-score")
+    except ValueError as e:
+        assert "no-such-score" in str(e)
+    else:
+        raise AssertionError("expected a ValueError")
+
+
+def test_scores_hold_numbers_only():
+    import json
+    with open(sys.modules["droid_voice.exact"].SCORES_FILE) as f:
+        table = json.load(f)
+    for name, score in table.items():
+        assert set(score) == {"seed", "seconds", "events"}, name
+        for e in score["events"]:
+            assert e["kind"] in ("pure", "chatter", "block") and 0 <= e["level"] <= 1, name
+
+
+def test_walk_whines_at_668_hz_and_loops():
+    walk = sys.modules["droid_voice.walk"]
+    y = walk.steps(_rng(1, air=0), 4)
+    assert abs(_peak_hz(y) - 680) < 45, _peak_hz(y)              # 668 Hz and the other foot 4 % higher
+    assert _band_share(y, 500, 2500) > 0.8
+    bright = walk.steps(_rng(1), 4)
+    assert _band_share(bright, 2600, 10000) > 3 * _band_share(y, 2600, 10000)     # the bright accent
+    loop = droid_voice.walk_loop(300, 2, seed=1)
+    assert len(loop) == round(4 * 0.3 * SR)
+    assert abs(np.abs(loop).max() - render.PEAK) < 0.01
+    assert np.array_equal(loop, droid_voice.walk_loop(300, 2, seed=1))
+    fast, slow = droid_voice.walk_loop(250, 2, seed=1), droid_voice.walk_loop(450, 2, seed=1)
+    assert 1.0 < _peak_hz(fast) / _peak_hz(slow) < 1.12            # faster = closer together, hardly higher
+    step = droid_voice.walk_step(1, seed=3)
+    assert 0.2 < len(step) / SR < 0.6
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for name, fn in tests:

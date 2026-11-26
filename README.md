@@ -10,10 +10,20 @@ a BDX-style walking duck, but it is plain Python: it runs on any laptop and
 needs only Python 3.9+ and numpy. Every sound is synthesized from scratch -
 nothing is sampled.
 
-**Just want to hear it?** Ready-made WAV files are in [`samples/`](samples):
-[`samples/library/`](samples/library) has a phrase for every state a robot can
-be in (54 states, five takes each); [`samples/v4/`](samples/v4) has the simpler
-mood phrases, the single building blocks, and the scanner-lamp hum.
+**No audio files are shipped - you render them yourself.** One command builds
+the whole set (about 470 WAVs, 55 MB, a minute or two):
+
+```bash
+pip install numpy
+python3 cli.py --samples
+```
+
+That fills `samples/` with: `library/` (a phrase for every state a robot can be
+in: 54 states, five takes each), `phrases/` (the simpler mood phrases),
+`single_sounds/` (every building block), `scanner/` (the scanner-lamp hum),
+`exact/` (phrases written down note by note, see "Scores") and `walk/` (the
+walking sound). `samples/` is git-ignored; `docs/samples.sha256` lists the
+checksums of the reference set.
 
 ## The easy way: the UI
 
@@ -23,7 +33,7 @@ python3 ui.py          # opens http://127.0.0.1:8765 in your browser
 ```
 
 Pick a mood (or a single building block), press **Play**, press **New sound**
-until you hear one you like, and **Keep** it - it lands in `out/` as a WAV. The
+until you hear one you like, and **Keep** it - it lands in `samples/` as a WAV. The
 sliders on the right change the voice's character (see below); the phrase stays
 the same while you move them, so you hear only your change. **Compare: old clean
 voice** plays the same phrase with all character switched off. **Save as my
@@ -35,7 +45,8 @@ The UI only listens on your own computer. Stop it with Ctrl+C.
 ## The command line
 
 ```bash
-python3 cli.py --all                           # a starter set of everything, into out/
+python3 cli.py --samples                       # everything, sorted into folders under samples/
+python3 cli.py --all                           # a small starter set (3 of every mood, every block)
 python3 cli.py --mood happy --count 5 --play   # five new happy utterances, played as they are made
 python3 cli.py --mood excited --energy 0.9 --play
 python3 cli.py --state excited --count 5 --play # lively phrases for a robot state
@@ -44,7 +55,7 @@ python3 cli.py --block chatter --play          # one building block on its own
 python3 cli.py --list
 ```
 
-Files land in `out/` (git-ignored) unless you pass `--out`. The name says how
+Files land in `samples/` (git-ignored) unless you pass `--out`. The name says how
 to make the file again: `happy_e050_s3.wav` is
 `--mood happy --energy 0.5 --seed 3`. Without `--seed` you get random seeds
 (`--all` always starts at seed 1, so the starter set is the same every time).
@@ -186,6 +197,38 @@ Their recipes are in `droid_voice/blocks.py`; the numbers behind them are
 explained in [`docs/design.md`](docs/design.md). They were tuned by ear, so
 change them by listening, not by reasoning.
 
+## Scores: phrases written down note by note
+
+`droid_voice/exact_scores.json` holds 46 phrases as scores: for each one a list
+of notes with pitch and loudness curves, buzzing blocks and stretches of rough
+chatter, with their start times. It contains numbers only, no audio.
+
+```bash
+python3 cli.py --exact happy_010 --play     # play one score
+python3 cli.py --exact all                  # all of them, into samples/exact/
+```
+
+The synthesizer plays a score with its own voices (the same notes, low second
+voice, buzzing block and finishing as everything else). The scores that ship
+were written down from reference recordings with `tools/transcribe.py`; those
+recordings are not part of this project. You can transcribe recordings of your
+own the same way: `python3 tools/transcribe.py my_folder/`.
+
+## The walking sound
+
+A short motor whine per step with a bright accent, alternating between the two
+feet (`droid_voice/walk.py` explains what was measured).
+
+```bash
+python3 cli.py --walk                 # loops at four paces + single steps, into samples/walk/
+python3 cli.py --walk-loop 320        # one seamless loop at 320 ms per step
+```
+
+Walking faster does not speed the sound up like a tape: the steps come closer
+together and get shorter, the pitch hardly moves. On a robot the best result
+comes from the single steps (`droid_voice.walk_step(side)`), one triggered at
+each foot contact - sound and feet then stay together at any speed.
+
 ## How the voice is made
 
 Two ideas carry most of the sound. First, the rich notes are *two tones, one
@@ -227,6 +270,9 @@ audio = droid_voice.say("curious", seed=4, character={"grit": 1.4})   # optional
 droid_voice.write_wav("curious.wav", audio)
 pcm = droid_voice.to_int16(audio)                        # e.g. for pygame.mixer.Sound(buffer=pcm)
 loop = droid_voice.scanner_loop(6.0, seed=1)             # seamless scanner hum
+audio = droid_voice.exact("happy_010")                   # a written-down phrase (score)
+loop = droid_voice.walk_loop(360, cycles=4, seed=1)      # seamless walking loop, 360 ms per step
+step = droid_voice.walk_step(0, seed=5)                  # one single step (0 = left, 1 = right)
 ```
 
 The synthesizer has no hardware imports and renders one utterance at a time, so
@@ -243,9 +289,10 @@ python3 tests/test_ui.py
 
 No pytest needed; each file runs on its own.
 
-## One rule
+## One rule: no audio in this repository
 
-Everything here is synthesized from scratch. Do not add recordings of Disney's
-droids (or slices, or traced copies of their phrases) to this repo. Reference
-recordings are for listening and measuring general properties only, and stay
-outside the repository.
+The repository contains recipes, scores and tools - plans for building sounds -
+and no audio at all, neither recordings of anybody's robots nor rendered WAVs.
+Everything you hear is generated on your own machine. Please keep it that way:
+do not add recordings (or slices of them) to this repo. Reference recordings
+are for measuring and listening and stay outside it.

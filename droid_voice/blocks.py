@@ -922,3 +922,11 @@ BLOCKS = {
     "growl": growl,
     "drone": drone,
 }
+
+
+def _register_walk():
+    from .walk import walk_block          # (walk.py builds on this module's helpers)
+    BLOCKS["walk"] = walk_block
+
+
+_register_walk()

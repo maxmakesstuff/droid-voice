@@ -11,6 +11,9 @@ class already plays.
     python3 cli.py --mood curious --energy 0.8 --seed 12
     python3 cli.py --state excited --count 5 --play  # lively phrases for a robot state (the composer)
     python3 cli.py --library                      # 5 takes of every state, one folder each
+    python3 cli.py --exact all                    # every written-down phrase (score)
+    python3 cli.py --walk                         # the walking sound: loops and single steps
+    python3 cli.py --samples                      # everything, sorted into folders under samples/
     python3 cli.py --block chatter --play         # audition one building block
     python3 cli.py --mood happy --grit 1.5 --room 0.3   # change the voice's character
     python3 cli.py --ui                           # sliders and a play button in the browser
@@ -39,7 +42,7 @@ sys.path.insert(0, HERE)            # the droid_voice package sits next to this 
 
 import droid_voice as dv  # noqa: E402
 
-DEFAULT_OUT = os.path.join(HERE, "out")
+DEFAULT_OUT = os.path.join(HERE, "samples")       # git-ignored: everybody renders their own
 # the saved voice; DROID_VOICE_CHARACTER points somewhere else (the tests use that)
 CHARACTER_FILE = os.environ.get("DROID_VOICE_CHARACTER") or os.path.join(HERE, "character.json")
 STARTER_PER_MOOD = 3
@@ -124,6 +127,50 @@ def _write(out_dir, name, audio, play):
 MAX_COUNT = 1000
 
 
+def _exact(folder, names, character, play=False):
+    os.makedirs(folder, exist_ok=True)
+    for name in names:
+        _write(folder, f"exact_{name}{character_tag(character)}.wav", dv.exact(name, character), play)
+
+
+def _walk(folder, seed, character, play=False):
+    from droid_voice.walk import PACES
+    os.makedirs(folder, exist_ok=True)
+    tag = character_tag(character)
+    for name, ms in PACES:
+        _write(folder, f"walk_loop_{name}_{round(ms)}ms_s{seed}{tag}.wav", dv.walk_loop(ms, 4, seed, character), play)
+    for take in range(1, 4):
+        for side, label in ((0, "left"), (1, "right")):
+            _write(folder, f"walk_step_{label}_{take}{tag}.wav", dv.walk_step(side, seed * 100 + take * 2 + side, character=character), False)
+
+
+def _samples(out, character):
+    """The whole sample tree, the same every time (fixed seeds)."""
+    energy = 0.5
+    for mood in dv.MOODS:
+        folder = os.path.join(out, "phrases", mood)
+        os.makedirs(folder, exist_ok=True)
+        for seed in range(1, 5):
+            _write(folder, file_name("mood", mood, seed, energy, character), dv.say(mood, seed, energy, character), False)
+    folder = os.path.join(out, "single_sounds")
+    os.makedirs(folder, exist_ok=True)
+    for name in dv.BLOCKS:
+        if name not in ("scanner", "walk"):
+            for seed in (1, 2):
+                _write(folder, file_name("block", name, seed, energy, character), dv.block(name, seed, character), False)
+    folder = os.path.join(out, "scanner")
+    os.makedirs(folder, exist_ok=True)
+    _write(folder, file_name("block", "scanner", 1, energy, character), dv.block("scanner", 1, character), False)
+    _write(folder, f"scanner_loop_6s_s1{character_tag(character)}.wav", dv.scanner_loop(6.0, 1, character), False)
+    for state in dv.STATES:
+        folder = os.path.join(out, "library", state)
+        os.makedirs(folder, exist_ok=True)
+        for seed in range(1, 6):
+            _write(folder, file_name("state", state, seed, energy, character), dv.express(state, seed, energy, character), False)
+    _exact(os.path.join(out, "exact"), list(dv.scores()), character)
+    _walk(os.path.join(out, "walk"), 1, character)
+
+
 def _seeds(first, count):
     """`count` distinct seeds: counting up from `first`, or fresh random ones."""
     if first is not None:
@@ -154,11 +201,17 @@ def main(argv=None):
     ap.add_argument("--library", action="store_true",
                     help="the whole library: 5 takes (or --count) of every state, one folder per state")
     ap.add_argument("--block", help="render one building block on its own")
+    ap.add_argument("--exact", metavar="NAME", help="play a written-down phrase (a score); 'all' for every score")
+    ap.add_argument("--walk", action="store_true", help="the walking sound: loops at four paces and single steps")
+    ap.add_argument("--walk-loop", type=float, default=None, metavar="STEP_MS",
+                    help="one seamless walking loop at this pace (150..800 ms per step)")
+    ap.add_argument("--samples", action="store_true",
+                    help="everything: phrases, single sounds, scanner, the state library, scores and the walk, sorted into folders")
     ap.add_argument("--all", action="store_true", help=f"starter set: {STARTER_PER_MOOD} of every mood + every block (seeds 1.. unless --seed; ignores --count)")
     ap.add_argument("--count", type=int, default=1, help="how many utterances (default 1)")
     ap.add_argument("--seed", type=int, default=None, help="first seed (default: random; shown in the file name)")
     ap.add_argument("--energy", type=float, default=0.5, help="0 calm .. 1 lively (default 0.5 = neutral; moods only)")
-    ap.add_argument("--out", default=DEFAULT_OUT, help="output folder (default: out/ next to this file)")
+    ap.add_argument("--out", default=DEFAULT_OUT, help="output folder (default: samples/ next to this file)")
     ap.add_argument("--scanner-loop", type=float, default=None, metavar="SECONDS",
                     help="write the scanner-lamp hum as a seamless loop of this length (1..60 s)")
     ap.add_argument("--play", action="store_true", help="play each sound after writing it")
@@ -179,6 +232,7 @@ def main(argv=None):
     if a.list:
         print("moods:  " + ", ".join(dv.MOODS))
         print("states: " + ", ".join(dv.STATES))
+        print("scores: " + (", ".join(dv.scores()) or "(none)"))
         print("blocks: " + ", ".join(dv.BLOCKS))
         return
     if a.bench:
@@ -186,16 +240,22 @@ def main(argv=None):
         return
     if a.scanner_loop is not None and not 1.0 <= a.scanner_loop <= 60.0:      # (also catches NaN)
         _fail("--scanner-loop must be between 1 and 60 seconds")
-    if not (a.mood or a.state or a.library or a.block or a.all or a.scanner_loop is not None):
-        _fail("nothing to do - give --mood NAME, --state NAME, --library, --block NAME, --all or --scanner-loop SECONDS (see --list)")
+    if a.walk_loop is not None and not 150.0 <= a.walk_loop <= 800.0:       # (also catches NaN)
+        _fail("--walk-loop must be between 150 and 800 ms per step")
+    if a.exact and a.exact != "all" and a.exact not in dv.scores():
+        _fail(f"unknown score '{a.exact}' - choose 'all' or one of: {', '.join(dv.scores())}")
+    if not (a.mood or a.state or a.library or a.block or a.all or a.exact or a.walk or a.samples
+            or a.walk_loop is not None or a.scanner_loop is not None):
+        _fail("nothing to do - give --mood NAME, --state NAME, --library, --block NAME, --exact NAME, --walk, "
+              "--samples, --all, --walk-loop MS or --scanner-loop SECONDS (see --list)")
     if a.state and a.state not in dv.STATES:
         _fail(f"unknown state '{a.state}' - choose one of: {', '.join(dv.STATES)}")
     if a.mood and a.mood not in dv.MOODS:
         _fail(f"unknown mood '{a.mood}' - choose one of: {', '.join(dv.MOODS)}")
     if a.block and a.block not in dv.BLOCKS:
         _fail(f"unknown block '{a.block}' - choose one of: {', '.join(dv.BLOCKS)}")
-    if sum(bool(x) for x in (a.mood, a.state, a.library, a.block, a.all)) > 1:
-        _fail("give only one of --mood, --state, --library, --block, --all")
+    if sum(bool(x) for x in (a.mood, a.state, a.library, a.block, a.all, a.exact, a.walk, a.samples)) > 1:
+        _fail("give only one of --mood, --state, --library, --block, --exact, --walk, --samples, --all")
     if not 1 <= a.count <= MAX_COUNT:
         _fail(f"--count must be between 1 and {MAX_COUNT}")
     if a.seed is not None and a.seed < 0:
@@ -247,6 +307,17 @@ def main(argv=None):
     if a.block:
         for seed in _seeds(a.seed, a.count):
             _write(a.out, file_name("block", a.block, seed, energy, character), dv.block(a.block, seed, character), a.play)
+    if a.exact:
+        _exact(os.path.join(a.out, "exact") if a.exact == "all" else a.out,
+               list(dv.scores()) if a.exact == "all" else [a.exact], character, a.play)
+    if a.walk:
+        _walk(os.path.join(a.out, "walk"), a.seed if a.seed is not None else 1, character, a.play)
+    if a.walk_loop is not None:
+        seed = a.seed if a.seed is not None else 1
+        ms = round(a.walk_loop)
+        _write(a.out, f"walk_loop_{ms}ms_s{seed}{character_tag(character)}.wav", dv.walk_loop(ms, 4, seed, character), a.play)
+    if a.samples:
+        _samples(a.out, character)
     if a.scanner_loop is not None:
         seed = a.seed if a.seed is not None else 1
         secs = round(a.scanner_loop * 10) / 10

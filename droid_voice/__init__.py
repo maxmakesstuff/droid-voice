@@ -20,11 +20,13 @@ import numpy as np
 
 from .blocks import BLOCKS, scanner
 from .compose import STATES, compose
+from .exact import exact, scores
+from .walk import walk_loop, walk_step
 from .dsp import KNOBS, SR, Voice
 from .phrases import MOODS
 from .render import PEAK, finish, to_int16, transpose, warm, write_wav
 
-__all__ = ["SR", "MOODS", "STATES", "BLOCKS", "KNOBS", "Voice", "say", "express", "block", "scanner_loop", "finish", "to_int16", "write_wav"]
+__all__ = ["SR", "MOODS", "STATES", "BLOCKS", "KNOBS", "Voice", "say", "express", "block", "exact", "scores", "walk_loop", "walk_step", "scanner_loop", "finish", "to_int16", "write_wav"]
 
 MAX_TRANSPOSE_SEMITONES = 1.5      # at energy 0 / 1; exactly 0 at the neutral 0.5
 

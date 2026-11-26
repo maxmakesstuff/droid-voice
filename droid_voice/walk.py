@@ -1,0 +1,110 @@
+"""The walking sound: the motor whine of each step, with its bright accent.
+
+Rebuilt from a noisy recording of a walking robot by stacking about 60 walking
+cycles, so that the surrounding noise averaged out and the repeating motor
+sound remained. What was measured:
+
+- one short whine per step; two steps (left, right) make one cycle of ~0.72 s
+  at normal pace (0.36 s per step); slow walking ~0.45 s, fast ~0.25 s per step
+- the whine is a stack of fixed partials: 668 Hz (the loudest), 1098 Hz (-3 dB),
+  1550 Hz (-8), 2218 Hz (-4) and a quiet 345 Hz below (-10)
+- into each step the pitch climbs from about 0.9 x to its full value over
+  ~120 ms while it gets louder, holds ~100 ms, and stops
+- as the whine peaks, a bright accent sets in and outlasts it by ~0.1 s: a hiss
+  between 2.6 and 10 kHz (about -8 dB at 3-5 kHz, -10 dB around a note near
+  5.6 kHz, -14 dB at 6-8 kHz, -20 dB at 8-10 kHz). It is what makes the walk
+  bob along instead of drone.
+- the other foot's whine sits about 4 % higher and is a little softer
+- walking faster does not speed the sound up like a tape: the steps come closer
+  together and get shorter; the pitch rises only a few percent
+"""
+import numpy as np
+
+from .dsp import SR, Voice, breathe, drift, n, osc, saturate
+from .render import PEAK, finish, warm
+
+# (pitch as a multiple of the main partial, level)
+PARTIALS = ((0.517, 0.30), (1.0, 1.0), (1.644, 0.70), (2.32, 0.40), (3.32, 0.62))
+MAIN_HZ = 668.0
+NORMAL_STEP_MS = 360.0
+ACCENT_TAIL_MS = 120.0
+PACES = (("slow", 450.0), ("normal", 360.0), ("brisk", 300.0), ("fast", 250.0))
+
+
+def _noise(v, N, bumps):
+    """Noise shaped into soft bands: bumps = (centre Hz, width Hz, level), ..."""
+    spec = np.fft.rfft(v.tex.normal(0.0, 1.0, N))
+    hz = np.fft.rfftfreq(N, 1.0 / SR)
+    spec *= sum(g * np.exp(-0.5 * ((hz - c) / w) ** 2) for c, w, g in bumps)
+    y = np.fft.irfft(spec, N)
+    return y / max(np.abs(y).max(), 1e-9)
+
+
+def step(v, step_ms=NORMAL_STEP_MS, side=0, level=1.0):
+    """One step: the whine and its bright accent. `side` 0/1 = the two feet.
+    The result is a little longer than the whine (the accent rings on)."""
+    pace = NORMAL_STEP_MS / step_ms
+    f0 = MAIN_HZ * pace ** 0.1 * (1.04 if side else 1.0) * (1.0 + v.uniform(-0.012, 0.012))
+    whine_ms = min(235.0, 0.64 * step_ms) * (1.0 + v.uniform(-0.05, 0.05))
+    W = n(whine_ms)
+    N = W + n(ACCENT_TAIL_MS)
+    u = np.arange(N) / float(W)                         # 0..1 across the whine, beyond 1 in the tail
+    # the pitch climbs into the step, then holds
+    f = f0 * np.interp(u, [0.0, 0.25, 0.5, 0.58, 1.0], [0.885, 0.92, 0.985, 1.0, 1.0]) * drift(v, N, 9.0, 40.0)
+    y = np.zeros(N)
+    for ratio, a in PARTIALS:
+        # a motor does not sing cleanly: every partial trembles fast in pitch and loudness
+        rough = drift(v, N, 22.0, 110.0) * (1.0 + v.uniform(-0.004, 0.004))
+        y += a * np.sin(osc(f * ratio * rough) + v.tex.uniform(0.0, 6.28)) * breathe(v, N, 0.5, 140.0)
+    # ... and it whirrs: a breath of noise around the partials
+    whirr = _noise(v, N, ((3.2 * f0, 420.0, 1.0), (1.65 * f0, 220.0, 0.5), (f0, 150.0, 0.35)))
+    y = y / max(np.abs(y).max(), 1e-9) + 0.55 * whirr
+    # quiet while it climbs, loud while it holds, then gone
+    y = y * np.interp(u, [0.0, 0.08, 0.42, 0.56, 0.9, 1.0], [0.0, 0.28, 0.34, 1.0, 0.85, 0.0]) * breathe(v, N, 0.12, 12.0)
+    y = saturate(y / max(np.abs(y).max(), 1e-9), 0.7 * v.grit, bias=0.1)
+    # the bright accent: sets in as the whine peaks, outlasts it
+    hiss = _noise(v, N, ((3500.0, 800.0, 1.0), (5600.0, 450.0, 0.5), (7200.0, 900.0, 0.5), (9000.0, 900.0, 0.3)))
+    note = np.sin(osc(8.3 * f * drift(v, N, 30.0, 80.0)) + v.tex.uniform(0.0, 6.28)) * breathe(v, N, 0.5, 90.0)
+    t_ms = (np.arange(N) - 0.62 * W) * 1000.0 / SR      # 0 where the whine has just become loud
+    swell = np.clip(t_ms / 55.0, 0.0, 1.0) * np.exp(-np.clip(t_ms - 0.33 * whine_ms, 0.0, None) / 45.0)
+    swell[-n(12.0):] *= np.linspace(1.0, 0.0, n(12.0))
+    y = y + min(v.air, 2.0) * swell * (0.62 * hiss + 0.11 * note)
+    return level * (0.72 if side else 1.0) * y
+
+
+def steps(v, count=8, step_ms=NORMAL_STEP_MS, loop=False):
+    """`count` steps in a row. With `loop=True` the result is exactly
+    count x step_ms long and repeats seamlessly (use an even count)."""
+    N = int(round(count * step_ms * SR / 1000.0))
+    pad = n(600.0)
+    out = np.zeros(N + pad)
+    for i in range(count):
+        y = step(v, step_ms, i % 2, v.uniform(0.9, 1.0))
+        at = int(round(i * step_ms * SR / 1000.0))
+        out[at:at + len(y)] += y[:len(out) - at]
+    if loop:
+        out[:pad] += out[N:]                             # anything past the end wraps round to the start
+    return out[:N]
+
+
+def walk_block(v):
+    """Eight steps at a normal pace, for listening (registered as block 'walk')."""
+    return steps(v, 8, NORMAL_STEP_MS * (1.0 + v.uniform(-0.04, 0.04)))
+
+
+def walk_loop(step_ms=NORMAL_STEP_MS, cycles=4, seed=None, character=None):
+    """A seamless walking loop: `cycles` left+right pairs at `step_ms` per step
+    (150-800). No silence or fade at the ends - play it on repeat. The room knob
+    is ignored (an echo would spill over the loop point)."""
+    step_ms = min(800.0, max(150.0, float(step_ms)))
+    v = Voice(seed, **(character or {}))
+    y = warm(steps(v, 2 * min(32, max(1, int(cycles))), step_ms, loop=True), v.warmth)
+    return y * (PEAK / max(float(np.abs(y).max()), 1e-9))
+
+
+def walk_step(side=0, seed=None, step_ms=NORMAL_STEP_MS, character=None):
+    """One single step (side 0 = left, 1 = right), finished like any other
+    sound but dry. Trigger one per foot contact on the robot: that keeps sound
+    and feet together at any speed."""
+    v = Voice(seed, **(character or {}))
+    return finish(step(v, step_ms, 1 if side else 0), v.warmth, 0.0)
