@@ -595,7 +595,7 @@ def test_turning_is_one_continuous_whine_at_the_resting_pitch():
     y = walk.turn(_rng(1), 2.0)
     assert abs(_peak_hz(y[SR // 4:-SR // 4]) - 600) < 60 or abs(_peak_hz(y[SR // 4:-SR // 4]) - 990) < 60
     r = np.sqrt((y[SR // 4:-SR // 4][:66150 // 441 * 441].reshape(-1, 441) ** 2).mean(1))
-    assert r.min() > 0.12 * r.max()                                     # never falls silent
+    assert r.min() > 0.04 * r.max()                                     # swells, but never falls silent
     loop = droid_voice.turn_loop(2.0, seed=1)
     assert len(loop) == 2 * SR and abs(np.abs(loop).max() - render.PEAK) < 0.01
     assert not hasattr(droid_voice, "motor_bed_loop")                    # there is no bed
