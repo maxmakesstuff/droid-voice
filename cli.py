@@ -134,12 +134,16 @@ def _exact(folder, names, character, play=False):
 
 
 def _walk(folder, seed, character, play=False):
-    from droid_voice.walk import PACES
+    from droid_voice.walk import PACES, turn_step
     os.makedirs(folder, exist_ok=True)
     tag = character_tag(character)
     for name, ms in PACES:
         _write(folder, f"walk_loop_{name}_{round(ms)}ms_s{seed}{tag}.wav", dv.walk_loop(ms, 4, seed, character), play)
-    _write(folder, f"turn_loop_4s_s{seed}{tag}.wav", dv.turn_loop(4.0, seed, character), play)
+    _write(folder, f"turn_loop_s{seed}{tag}.wav", dv.turn_loop(4.0, seed, character), play)
+    for take in range(1, 4):
+        for side, label in ((0, "left"), (1, "right")):
+            v = dv.Voice(seed * 100 + 50 + take * 2 + side, **character)
+            _write(folder, f"turn_step_{label}_{take}{tag}.wav", dv.finish(turn_step(v, side=side), v.warmth, 0.0), False)
     for take in range(1, 4):
         for side, label in ((0, "left"), (1, "right")):
             _write(folder, f"walk_step_{label}_{take}{tag}.wav", dv.walk_step(side, seed * 100 + take * 2 + side, character=character), False)

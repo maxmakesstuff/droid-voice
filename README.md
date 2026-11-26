@@ -220,16 +220,16 @@ A short motor whine per step with a bright accent, alternating between the two
 feet (`droid_voice/walk.py` explains what was measured).
 
 ```bash
-python3 cli.py --walk                 # walk loops at four paces, single steps and a turning
-                                      # loop, into samples/walk/
+python3 cli.py --walk                 # walk loops at four paces, a turning loop and single
+                                      # steps for both, into samples/walk/
 python3 cli.py --walk-loop 320        # one seamless loop at 320 ms per step
 ```
 
 Walking faster does not speed the sound up like a tape: the steps come closer
 together and get shorter, the pitch hardly moves. On a robot the best result
 comes from the single steps (`droid_voice.walk_step(side)`), one triggered at
-each foot contact - sound and feet then stay together at any speed. Turning on the spot has its own
-sound, one continuous wavering whine: `droid_voice.turn_loop()`.
+each foot contact - sound and feet then stay together at any speed. Turning on the spot is
+the same sound with the first part of each step cut off: `droid_voice.turn_loop()`.
 
 ## How the voice is made
 

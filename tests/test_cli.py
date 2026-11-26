@@ -227,8 +227,8 @@ def test_scores_and_walk():
         r = run("--walk", "--out", d)
         assert r.returncode == 0, r.stderr
         names = wavs(os.path.join(d, "walk"))
-        assert len(names) == 4 + 6 + 1 and "walk_loop_normal_360ms_s1.wav" in names and "walk_step_left_1.wav" in names
-        assert "turn_loop_4s_s1.wav" in names
+        assert len(names) == 4 + 6 + 1 + 6 and "walk_loop_normal_360ms_s1.wav" in names and "walk_step_left_1.wav" in names
+        assert "turn_loop_s1.wav" in names and "turn_step_right_3.wav" in names
         with wave.open(os.path.join(d, "walk", "walk_loop_normal_360ms_s1.wav")) as w:
             assert w.getnframes() == round(8 * 0.36 * w.getframerate())           # exactly 8 steps: it loops
         r = run("--walk-loop", "99", "--out", d)

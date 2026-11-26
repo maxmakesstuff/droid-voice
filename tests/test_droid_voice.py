@@ -590,14 +590,15 @@ def test_walk_whines_at_668_hz_and_loops():
     assert np.percentile(r, 10) < 0.01 * r.max()
 
 
-def test_turning_is_one_continuous_whine_at_the_resting_pitch():
+def test_turning_is_the_walk_without_the_first_part_of_each_step():
     walk = sys.modules["droid_voice.walk"]
+    whole, cut = walk.step(_rng(4)), walk.turn_step(_rng(4), walk.NORMAL_STEP_MS)
+    assert len(cut) < 0.75 * len(whole)
+    assert np.allclose(cut[dsp.n(20):], whole[len(whole) - len(cut) + dsp.n(20):])      # the rest is the very same sound
     y = walk.turn(_rng(1), 2.0)
-    assert abs(_peak_hz(y[SR // 4:-SR // 4]) - 600) < 60 or abs(_peak_hz(y[SR // 4:-SR // 4]) - 990) < 60
-    r = np.sqrt((y[SR // 4:-SR // 4][:66150 // 441 * 441].reshape(-1, 441) ** 2).mean(1))
-    assert r.min() > 0.04 * r.max()                                     # swells, but never falls silent
+    assert abs(_peak_hz(y) - 680) < 45, _peak_hz(y)                # the held pitch, not the climb
     loop = droid_voice.turn_loop(2.0, seed=1)
-    assert len(loop) == 2 * SR and abs(np.abs(loop).max() - render.PEAK) < 0.01
+    assert len(loop) == round(6 * 0.33 * SR) and abs(np.abs(loop).max() - render.PEAK) < 0.01
     assert not hasattr(droid_voice, "motor_bed_loop")                    # there is no bed
 
 

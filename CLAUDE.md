@@ -334,7 +334,11 @@ there is a weird ringing noise all the time. There is no bed noise (which that
 ringing is). We can only hear the actual walk sound." Done: nothing at all
 between the steps any more (`bed()` and `motor_bed_loop()` are deleted), also
 not under turning. LESSON: do not add anything continuous under the walk - the
-user has now rejected a noise floor and steady tones. Not heard yet. Open
+user has now rejected a noise floor and steady tones. Then, on turning: "the
+turning sound is essentially the walk sound, but with the first part cut off,
+if I can trust my ears." Done: `turn_step()` = `step()` minus the first half of
+its whine (`TURN_CUT`), every `TURN_STEP_MS` = 330 ms; `turn()`/`turn_loop()`
+lay those out; the continuous-whine recipe is deleted. Not heard yet. Open
 doubt: the turning tones above 1.2 kHz are faint and wavering in the original and only
 roughly matched. If a
 crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).

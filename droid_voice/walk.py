@@ -26,10 +26,10 @@ sound remained. What was measured:
   robot. (Two attempts to add something underneath - a noise floor, then three
   soft steady tones - were both wrong by ear: the first was the room's noise
   and sounded like a vacuum cleaner, the second was a constant ringing.)
-- turning on the spot is a different sound: no accented steps, but one
-  continuous whine at the resting pitch - tones near 600, 735, 990, 1290, 2430,
-  3990 and 5700 Hz that waver by a few percent - whose loudness swells loosely
-  about three times a second.
+- turning on the spot: by the owner's ear it is the walking sound with the
+  first part of each step - the quiet climb in pitch - cut off, so only the
+  loud held part and its accent remain. (A first recipe, a continuous wavering
+  whine at the lower pitch read from the recording, was wrong.)
 """
 import numpy as np
 
@@ -88,17 +88,6 @@ def step(v, step_ms=NORMAL_STEP_MS, side=0, level=1.0):
     return level * (0.72 if side else 1.0) * y
 
 
-TURN_TONES = ((1.0, 0.55), (1.225, 0.35), (1.65, 0.5), (2.15, 0.6), (4.05, 0.7), (6.65, 0.4), (9.5, 0.18))
-REST_HZ = 600.0            # the whine's resting pitch (0.9 x its pitch in a step)
-
-
-def _seamless(make, N):
-    """`make(M)` renders M samples; returns N of them whose end runs into the start."""
-    X = n(400.0)
-    y = make(N + X)
-    w = np.sin(0.5 * np.pi * np.arange(X) / X)
-    y[:X] = y[:X] * w + y[N:] * np.sqrt(1.0 - w ** 2)
-    return y[:N]
 
 
 def steps(v, count=8, step_ms=NORMAL_STEP_MS, loop=False):
@@ -116,31 +105,39 @@ def steps(v, count=8, step_ms=NORMAL_STEP_MS, loop=False):
     return out[:N]
 
 
-def turn(v, seconds=2.0, loop=False):
-    """Turning on the spot: one continuous, wavering whine at the resting
-    pitch, swelling loosely about three times a second."""
-    N = int(SR * min(30.0, max(0.5, float(seconds))))
+TURN_STEP_MS = 330.0       # how often the sound comes while turning
+TURN_CUT = 0.5             # how much of a step's whine is cut off at the front
 
-    def make(M):
-        t = np.arange(M) / SR
-        f = REST_HZ * (1.0 + v.uniform(-0.015, 0.015)) * drift(v, M, 35.0, 2.5)       # wavers by a few percent
-        y = np.zeros(M)
-        for ratio, a in TURN_TONES:
-            rough = drift(v, M, 22.0, 110.0) * drift(v, M, 12.0, 1.5)                 # each tone also strays on its own
-            y += a * np.sin(osc(f * ratio * rough) + v.tex.uniform(0.0, 6.28)) * breathe(v, M, 0.5, 140.0) * breathe(v, M, 0.5, 4.0)
-        y = y / max(np.abs(y).max(), 1e-9) + 0.5 * _noise(v, M, ((2.2 * REST_HZ, 500.0, 1.0), (4.0 * REST_HZ, 600.0, 0.8), (REST_HZ, 200.0, 0.4)))
-        rate = v.uniform(2.7, 3.3)
-        swell = 0.55 + 0.45 * np.sin(2.0 * np.pi * rate * t + v.uniform(0.0, 6.28)) * breathe(v, M, 0.6, 2.0)
-        y = saturate(y / max(np.abs(y).max(), 1e-9) * np.clip(swell, 0.12, 1.0), 0.7 * v.grit, bias=0.1)
-        return 0.6 * y
 
-    if loop:
-        return _seamless(make, N)
-    y = make(N)
-    fade = n(120.0)
+def turn_step(v, step_ms=TURN_STEP_MS, side=0, level=1.0):
+    """One turning sound: a walking step with its first part - the quiet climb
+    in pitch - cut off, so that only the loud, held part and its bright accent
+    remain."""
+    y = step(v, step_ms, side, level)
+    cut = n(TURN_CUT * min(235.0, 0.64 * step_ms))
+    y = y[cut:].copy()
+    fade = n(14.0)
     y[:fade] *= np.linspace(0.0, 1.0, fade) ** 2
-    y[-fade:] *= np.linspace(1.0, 0.0, fade) ** 2
     return y
+
+
+def turn(v, seconds=2.0, loop=False, step_ms=TURN_STEP_MS):
+    """Turning on the spot: the walking sound without the first part of each
+    step. With `loop=True` the result is a whole number of step pairs long and
+    repeats seamlessly."""
+    count = max(2, int(round(min(30.0, max(0.5, float(seconds))) * 1000.0 / step_ms)))
+    if loop:
+        count += count % 2
+    N = int(round(count * step_ms * SR / 1000.0))
+    pad = n(600.0)
+    out = np.zeros(N + pad)
+    for i in range(count):
+        y = turn_step(v, step_ms, i % 2, v.uniform(0.9, 1.0))
+        at = int(round(i * step_ms * SR / 1000.0))
+        out[at:at + len(y)] += y[:len(out) - at]
+    if loop:
+        out[:pad] += out[N:]
+    return out[:N]
 
 
 def turn_block(v):
@@ -164,7 +161,8 @@ def walk_loop(step_ms=NORMAL_STEP_MS, cycles=4, seed=None, character=None):
 
 
 def turn_loop(seconds=4.0, seed=None, character=None):
-    """A seamless turning loop - play it on repeat while the robot turns on the spot."""
+    """A seamless turning loop (about `seconds` long: a whole number of step
+    pairs) - play it on repeat while the robot turns on the spot."""
     v = Voice(seed, **(character or {}))
     y = warm(turn(v, seconds, loop=True), v.warmth)
     return y * (PEAK / max(float(np.abs(y).max()), 1e-9))

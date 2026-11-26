@@ -494,3 +494,7 @@ three wavering tones - the warble that belongs to the walk - and no noise.
 *Second correction:* the three steady tones kept as a "warble" were also wrong
 by ear - a constant ringing. Nothing sounds between the steps now, and nothing
 under the turning whine; `bed()` is gone. Only the step sounds are the robot.
+
+*Turning, corrected by ear:* it is the walking sound with the first part of
+each step (the quiet climb in pitch) cut off - `turn_step()`. The
+continuous-whine recipe above is withdrawn.
