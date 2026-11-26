@@ -289,6 +289,23 @@ shimmer, levels), not about the phrase grammar. Known limits: no clicks or
 noise, very dense or quiet detail dropped, the 12 s emote clip skipped. If the
 folder is missing on a new machine, recreate the script from this description.
 
+## The private walk sound
+
+`private/` is git-ignored like `exact/`: the user keeps what is in it for their
+own robot and does not publish it. `private/walk.py` makes the walking sound
+(the motor whine of each step), rebuilt 2026-11-26 from a very noisy video by
+stacking ~60 walking cycles so the crowd noise averaged out (fold the
+spectrogram modulo the cycle length found by autocorrelating the 0.6-3 kHz
+envelope, take the median per phase, subtract the 15th percentile per
+frequency). The recipe and every measured number are in the script's own
+docstring; in short: five fixed partials on 668 Hz, the pitch climbing ~12 %
+into each step, the other foot 4 % higher and softer, steps closer together
+(not faster playback) when walking faster. It writes seamless loops for four
+paces and single left/right steps to `out/walk/`. Not heard by the user yet;
+the source was noisy, so loudness shape and roughness are the least certain.
+If the folder is missing on a new machine, rebuild the script from this
+description.
+
 ## Adding a sound - the checklist
 
 1. Measure it (see above); write the numbers into `docs/design.md`.

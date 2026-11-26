@@ -21,6 +21,9 @@ ref/
 # note-for-note renderings of reference clips, for private listening tests only
 exact/
 
+# sounds the owner keeps for their own robot and does not publish
+private/
+
 # machine-specific notes for the coding assistant
 CLAUDE.local.md
 .claude/settings.local.json
