@@ -103,13 +103,15 @@
     <section>
       <h2>What it says</h2>
       <div class="chips" id="moods"></div>
+      <h2>States (lively phrases from the composer)</h2>
+      <div class="chips" id="states"></div>
       <h2>Single building blocks</h2>
       <div class="chips" id="blocks"></div>
       <div class="row">
         <label for="energy">Energy</label>
         <input type="range" id="energy" min="0" max="1" step="0.05" value="0.5">
         <output id="energy-out">0.50</output>
-        <div class="hint">calm to lively: tempo, length, accents (moods only)</div>
+        <div class="hint">calm to lively: tempo, length, accents (moods and states)</div>
       </div>
       <div class="seed">
         <span>Sound no.</span>
@@ -289,6 +291,7 @@ function build() {
     }
   };
   chips($("moods"), "mood", meta.moods);
+  chips($("states"), "state", meta.states || []);
   chips($("blocks"), "block", meta.blocks);
 
   for (const k of meta.knobs) {

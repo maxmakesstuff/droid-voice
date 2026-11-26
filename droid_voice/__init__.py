@@ -19,11 +19,12 @@ The package has no hardware imports: put this folder on the Python path and impo
 import numpy as np
 
 from .blocks import BLOCKS, scanner
+from .compose import STATES, compose
 from .dsp import KNOBS, SR, Voice
 from .phrases import MOODS
 from .render import PEAK, finish, to_int16, transpose, warm, write_wav
 
-__all__ = ["SR", "MOODS", "BLOCKS", "KNOBS", "Voice", "say", "block", "scanner_loop", "finish", "to_int16", "write_wav"]
+__all__ = ["SR", "MOODS", "STATES", "BLOCKS", "KNOBS", "Voice", "say", "express", "block", "scanner_loop", "finish", "to_int16", "write_wav"]
 
 MAX_TRANSPOSE_SEMITONES = 1.5      # at energy 0 / 1; exactly 0 at the neutral 0.5
 
@@ -35,10 +36,15 @@ def _lookup(table, name, kind):
 
 
 def say(mood, seed=None, energy=0.5, character=None):
-    """Render one utterance. `energy` (0..1, clamped) makes it livelier or calmer;
+    """Render one utterance: `mood` is a mood (MOODS) or a state (STATES - the
+    composer's lively phrases; where a name exists in both, the mood wins - ask
+    for the state with `express`). `energy` (0..1, clamped) makes it livelier or calmer;
     0.5 is the neutral voice. `seed=None` picks a fresh random utterance.
     `character` is an optional dict of knob values (see KNOBS)."""
-    fn = _lookup(MOODS, mood, "mood")
+    if mood in STATES and mood not in MOODS:       # a state from the composer (see compose.py)
+        fn = lambda v, energy: compose(v, mood, energy)     # noqa: E731
+    else:
+        fn = _lookup(MOODS, mood, "mood")
     energy = float(energy)
     energy = 0.5 if energy != energy else min(1.0, max(0.0, energy))   # NaN -> neutral
     v = Voice(seed, **(character or {}))
@@ -63,3 +69,15 @@ def scanner_loop(seconds=6.0, seed=None, character=None):
     v = Voice(seed, **(character or {}))
     y = warm(scanner(v, seconds, loop=True), v.warmth)
     return y * (PEAK / max(float(np.abs(y).max()), 1e-9))
+
+
+def express(state, seed=None, energy=0.5, character=None):
+    """Render one phrase for a robot state (see STATES): the composer's lively,
+    layered way of talking. Same arguments and guarantees as `say`."""
+    if state not in STATES:
+        raise ValueError(f"unknown state '{state}' - choose one of: {', '.join(STATES)}")
+    energy = float(energy)
+    energy = 0.5 if energy != energy else min(1.0, max(0.0, energy))
+    v = Voice(seed, **(character or {}))
+    y = transpose(compose(v, state, energy), (energy - 0.5) * 2.0 * MAX_TRANSPOSE_SEMITONES)
+    return finish(y, v.warmth, v.room)

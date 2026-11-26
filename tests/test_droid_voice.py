@@ -503,6 +503,45 @@ def test_air_knob_adds_only_the_shimmer_up_high():
     assert 0.05 < _band_share(y, 8000, 10500) < 0.3          # ends up about -12 dB under the block once warmed
 
 
+# ---- the composer: lively phrases for every robot state ----
+def test_every_state_names_only_known_gestures():
+    compose = sys.modules["droid_voice.compose"]          # (the module; droid_voice.compose is its function)
+    assert len(compose.STATES) >= 50
+    for name, s in compose.STATES.items():
+        for role in ("opens", "body", "ends"):
+            assert s[role] and set(s[role]) <= set(compose.GESTURES), (name, role)
+
+
+def test_every_state_is_safe_short_and_repeatable():
+    for state in droid_voice.STATES:
+        for energy in (0.0, 0.5, 1.0):
+            for seed in range(6):
+                y = droid_voice.express(state, seed, energy)
+                assert np.all(np.isfinite(y)), (state, energy, seed)
+                assert abs(np.abs(y).max() - render.PEAK) < 0.01, (state, energy, seed)
+                assert 0.3 <= len(y) / SR <= 6.0, (state, energy, seed, len(y) / SR)
+        assert np.array_equal(droid_voice.express(state, 3), droid_voice.express(state, 3)), state
+        assert not np.array_equal(droid_voice.express(state, 3), droid_voice.express(state, 4)), state
+
+
+def test_states_keep_their_timing_whatever_the_knobs_say():
+    for state in list(droid_voice.STATES)[::6]:
+        lengths = {len(droid_voice.express(state, 2, 0.5, {k: x})) for k in ("life", "grit", "legato", "warmth", "body", "air")
+                   for x in (0.0, 2.0)}
+        assert len(lengths) == 1, (state, lengths)
+
+
+def test_say_also_speaks_states_and_refuses_unknown_names():
+    assert np.array_equal(droid_voice.say("greet", 2), droid_voice.express("greet", 2))
+    for fn in (droid_voice.say, droid_voice.express):
+        try:
+            fn("no-such-thing", 1)
+        except ValueError as e:
+            assert "no-such-thing" in str(e)
+        else:
+            raise AssertionError("expected a ValueError")
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for name, fn in tests:

@@ -9,6 +9,8 @@ class already plays.
     python3 cli.py --all                          # starter set of everything
     python3 cli.py --mood happy --count 5 --play  # five new happy utterances
     python3 cli.py --mood curious --energy 0.8 --seed 12
+    python3 cli.py --state excited --count 5 --play  # lively phrases for a robot state (the composer)
+    python3 cli.py --library                      # 5 takes of every state, one folder each
     python3 cli.py --block chatter --play         # audition one building block
     python3 cli.py --mood happy --grit 1.5 --room 0.3   # change the voice's character
     python3 cli.py --ui                           # sliders and a play button in the browser
@@ -93,6 +95,8 @@ def file_name(kind, name, seed, energy, character):
     """The file name that says how to make the file again."""
     if kind == "block":
         return f"block_{name}_s{seed}{character_tag(character)}.wav"
+    if kind == "state":
+        return f"state_{name}_{energy_tag(energy)}_s{seed}{character_tag(character)}.wav"
     return f"{name}_{energy_tag(energy)}_s{seed}{character_tag(character)}.wav"
 
 
@@ -146,6 +150,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Generate droid-language sounds (WAV).",
                                  epilog="Moods: " + ", ".join(dv.MOODS) + ". Blocks: " + ", ".join(dv.BLOCKS) + ".")
     ap.add_argument("--mood", help="render whole utterances in this mood")
+    ap.add_argument("--state", help="render lively phrases for a robot state (see --list)")
+    ap.add_argument("--library", action="store_true",
+                    help="the whole library: 5 takes (or --count) of every state, one folder per state")
     ap.add_argument("--block", help="render one building block on its own")
     ap.add_argument("--all", action="store_true", help=f"starter set: {STARTER_PER_MOOD} of every mood + every block (seeds 1.. unless --seed; ignores --count)")
     ap.add_argument("--count", type=int, default=1, help="how many utterances (default 1)")
@@ -171,6 +178,7 @@ def main(argv=None):
 
     if a.list:
         print("moods:  " + ", ".join(dv.MOODS))
+        print("states: " + ", ".join(dv.STATES))
         print("blocks: " + ", ".join(dv.BLOCKS))
         return
     if a.bench:
@@ -178,14 +186,16 @@ def main(argv=None):
         return
     if a.scanner_loop is not None and not 1.0 <= a.scanner_loop <= 60.0:      # (also catches NaN)
         _fail("--scanner-loop must be between 1 and 60 seconds")
-    if not (a.mood or a.block or a.all or a.scanner_loop is not None):
-        _fail("nothing to do - give --mood NAME, --block NAME, --all or --scanner-loop SECONDS (see --list)")
+    if not (a.mood or a.state or a.library or a.block or a.all or a.scanner_loop is not None):
+        _fail("nothing to do - give --mood NAME, --state NAME, --library, --block NAME, --all or --scanner-loop SECONDS (see --list)")
+    if a.state and a.state not in dv.STATES:
+        _fail(f"unknown state '{a.state}' - choose one of: {', '.join(dv.STATES)}")
     if a.mood and a.mood not in dv.MOODS:
         _fail(f"unknown mood '{a.mood}' - choose one of: {', '.join(dv.MOODS)}")
     if a.block and a.block not in dv.BLOCKS:
         _fail(f"unknown block '{a.block}' - choose one of: {', '.join(dv.BLOCKS)}")
-    if sum(bool(x) for x in (a.mood, a.block, a.all)) > 1:
-        _fail("give only one of --mood, --block, --all")
+    if sum(bool(x) for x in (a.mood, a.state, a.library, a.block, a.all)) > 1:
+        _fail("give only one of --mood, --state, --library, --block, --all")
     if not 1 <= a.count <= MAX_COUNT:
         _fail(f"--count must be between 1 and {MAX_COUNT}")
     if a.seed is not None and a.seed < 0:
@@ -222,6 +232,18 @@ def main(argv=None):
         for seed in _seeds(a.seed, a.count):
             _write(a.out, file_name("mood", a.mood, seed, energy, character),
                    dv.say(a.mood, seed, energy, character), a.play)
+    if a.state:
+        for seed in _seeds(a.seed, a.count):
+            _write(a.out, file_name("state", a.state, seed, energy, character),
+                   dv.express(a.state, seed, energy, character), a.play)
+    if a.library:   # fixed seeds, so the library is the same every time
+        first = a.seed if a.seed is not None else 1
+        for state in dv.STATES:
+            folder = os.path.join(a.out, "library", state)
+            os.makedirs(folder, exist_ok=True)
+            for seed in _seeds(first, a.count if a.count > 1 else 5):
+                _write(folder, file_name("state", state, seed, energy, character),
+                       dv.express(state, seed, energy, character), a.play)
     if a.block:
         for seed in _seeds(a.seed, a.count):
             _write(a.out, file_name("block", a.block, seed, energy, character), dv.block(a.block, seed, character), a.play)

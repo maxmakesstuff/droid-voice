@@ -51,9 +51,9 @@ def parse_request(q):
     validated here so nothing odd reaches the synthesizer or a file name."""
     kind = q.get("kind", "mood")
     name = q.get("name", "")
-    if kind not in ("mood", "block"):
-        raise BadRequest("kind must be 'mood' or 'block'")
-    table = dv.MOODS if kind == "mood" else dv.BLOCKS
+    if kind not in ("mood", "block", "state"):
+        raise BadRequest("kind must be 'mood', 'state' or 'block'")
+    table = {"mood": dv.MOODS, "state": dv.STATES, "block": dv.BLOCKS}[kind]
     if not isinstance(name, str) or name not in table:
         raise BadRequest(f"unknown {kind} '{name}'")
     seed, energy = q.get("seed", 1), q.get("energy", 0.5)
@@ -75,6 +75,8 @@ def parse_request(q):
 def render(kind, name, seed, energy, character):
     if kind == "block":
         return dv.block(name, seed, character)
+    if kind == "state":
+        return dv.express(name, seed, energy, character)
     return dv.say(name, seed, energy, character)
 
 
@@ -137,7 +139,7 @@ def kept_files(out_dir=None):
 
 def meta():
     return {
-        "moods": list(dv.MOODS), "blocks": list(dv.BLOCKS),
+        "moods": list(dv.MOODS), "states": list(dv.STATES), "blocks": list(dv.BLOCKS),
         "knobs": [{"name": k, "default": d, "min": lo, "max": hi, "what": what}
                   for k, (d, lo, hi, what) in dv.KNOBS.items()],
         "character": cli.saved_character(), "builtin": cli.builtin_character(),

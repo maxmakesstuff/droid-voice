@@ -202,6 +202,21 @@ def test_scanner_loop_writes_a_loop_file_and_checks_its_length():
             assert r.returncode == 2 and "--scanner-loop" in r.stderr, bad
 
 
+def test_state_and_library():
+    with tempfile.TemporaryDirectory() as d:
+        r = run("--state", "greet", "--seed", "2", "--out", d)
+        assert r.returncode == 0, r.stderr
+        assert wavs(d) == ["state_greet_e050_s2.wav"]
+        r = run("--state", "nonsense", "--out", d)
+        assert r.returncode == 2 and "unknown state" in r.stderr
+        r = run("--library", "--count", "2", "--out", d)
+        assert r.returncode == 0, r.stderr
+        folders = sorted(os.listdir(os.path.join(d, "library")))
+        assert "greet" in folders and "low_battery" in folders and len(folders) >= 50
+        assert wavs(os.path.join(d, "library", "greet")) == ["state_greet_e050_s1.wav", "state_greet_e050_s2.wav"]
+        assert "states:" in run("--list").stdout
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for name, fn in tests:

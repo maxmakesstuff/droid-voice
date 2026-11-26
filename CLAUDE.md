@@ -117,12 +117,14 @@ droid_voice/        the synthesizer package (numpy only, no hardware imports)
                     Line (overlap-add tape), tone(), fm()
   blocks.py         one function per building block; BLOCKS dict
   phrases.py        moods = small grammars over blocks; MOODS dict
+  compose.py        the composer: GESTURES, STATES (54 robot states), compose()
   render.py         warm, room, finish, transpose, to_int16, write_wav
-  __init__.py       say(), block(), scanner_loop(), exports
+  __init__.py       say(), express(), block(), scanner_loop(), exports
 cli.py              command-line tool (file naming, saved character, --bench)
 ui.py, ui.html      local browser workbench (stdlib HTTP server, one page)
 tests/              test_droid_voice.py, test_cli.py, test_ui.py (no pytest)
 samples/v4/         rendered WAVs for sharing (phrases/, single_sounds/, scanner/)
+samples/library/    the state library: 54 folders, 5 takes each (cli.py --library)
 docs/design.md      design document + addenda with every recipe's numbers
 docs/approved_spike.py   the first ear-approved throwaway spike (history only)
 out/, character.json     written by the tool; git-ignored
@@ -136,6 +138,8 @@ python3 ui.py                              # browser UI on http://127.0.0.1:8765
 python3 cli.py --list
 python3 cli.py --mood happy --seed 3 --play
 python3 cli.py --block tune --seed 1 --count 2
+python3 cli.py --state joy --count 5 --play    # the composer
+python3 cli.py --library --out samples         # rebuilds samples/library
 python3 cli.py --all                       # 3 of every mood + every block, seeds 1..
 python3 cli.py --scanner-loop 6            # seamless scanner hum for the robot
 python3 cli.py --bench                     # render speed; run on a Pi for stage 2
@@ -227,6 +231,23 @@ chirps happen - never a block's inner recipe; `say()` adds a transposition of
 at most +-1.5 semitones. Moods: `happy`, `hello`, `curious`, `excited`, `sad`,
 `beatbox`, `alert`, `yes`, `no`, `whistle`, `trot`, `grumble`, `babble`, `scan`,
 `angry`, `bored`, `worried`, `amazed`, `cheer`, `play`.
+
+**The composer (`compose.py`).** `compose(v, state, energy)` builds a phrase
+as opener + 0-3 body gestures + punchline from the state's pools (`STATES`,
+made with `_s(what, opens, body, ends, count, gap, lean, shift, under)`).
+Rules, all general and none taken from a particular recording: successive
+gestures are of different kinds (`GESTURES` maps name -> (maker, kind H/M/L/P/W));
+they overlap by up to 45 % (`gap` is in ms, negative = overlap, 30 ms is always
+subtracted); with probability `under` a low sound (`_UNDER`) starts together
+with a bright or whistled one; gesture i is transposed by `shift + lean x (i -
+middle)` semitones; one gesture (60 %: the last) is at full level, the others
+at 0.55-0.85. Every random draw happens whether or not it is used, so timing
+never depends on a knob. `express()` is the public entry; `say()` falls back to
+states for names that are not moods (alert, angry, bored, curious, excited, sad,
+worried, amazed, scan, yes, no exist in both; `say` gives the mood, `express`
+the state). The target numbers the composer was tuned to are in the design
+addendum of 2026-11-26. To add a state: one `_s(...)` line in `STATES`, a row
+in the README table (the library README is generated), re-run `--library`.
 
 **Finishing (`render.finish`).** `warm` (from 2.5 kHz up -2.5 dB/octave x
 warmth, +1.5 dB x warmth around 500 Hz), `room` (fixed-seed decaying-noise
@@ -360,6 +381,13 @@ way when sounds are added or deliberately changed, and bump the folder name
 
 ## Open items
 
+- 2026-11-26: the user loves the exact clones for their "pizzazz" and asked
+  for a composer and a full state library in that spirit; they also decided
+  that `tune` and the one-clip figures stay exactly as they are. The composer
+  and `samples/library` (54 states x 5 takes) are built; not heard yet. Known
+  gap: about twice as many note starts per second as the originals (choppier).
+  If the user finds it too busy: use fewer staccato gestures (`notes`, `trill`,
+  `chat`, `toks`) in the pools, or lengthen single gestures.
 - **Next:** the voice is final (see verdicts). What remains is optional: more
   sounds or moods on request, stage 2 (live on the robot), a licence, making
   the repository public. Movement sounds and the 12 s emote

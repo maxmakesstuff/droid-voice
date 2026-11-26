@@ -10,8 +10,10 @@ a BDX-style walking duck, but it is plain Python: it runs on any laptop and
 needs only Python 3.9+ and numpy. Every sound is synthesized from scratch -
 nothing is sampled.
 
-**Just want to hear it?** Ready-made WAV files are in [`samples/v4/`](samples/v4):
-whole phrases per mood, the single building blocks, and the scanner-lamp hum.
+**Just want to hear it?** Ready-made WAV files are in [`samples/`](samples):
+[`samples/library/`](samples/library) has a phrase for every state a robot can
+be in (54 states, five takes each); [`samples/v4/`](samples/v4) has the simpler
+mood phrases, the single building blocks, and the scanner-lamp hum.
 
 ## The easy way: the UI
 
@@ -36,6 +38,8 @@ The UI only listens on your own computer. Stop it with Ctrl+C.
 python3 cli.py --all                           # a starter set of everything, into out/
 python3 cli.py --mood happy --count 5 --play   # five new happy utterances, played as they are made
 python3 cli.py --mood excited --energy 0.9 --play
+python3 cli.py --state excited --count 5 --play # lively phrases for a robot state
+python3 cli.py --library                       # the whole library: 5 takes of every state
 python3 cli.py --block chatter --play          # one building block on its own
 python3 cli.py --list
 ```
@@ -47,7 +51,77 @@ to make the file again: `happy_e050_s3.wav` is
 Energy is rounded to two decimals; it applies to moods, not to single blocks.
 Output is mono, 16-bit, 44.1 kHz WAV.
 
+## States: a phrase for every situation
+
+The composer (`droid_voice/compose.py`) builds short, lively phrases the way
+droids talk: several things sound at once, one sound hands over to the next,
+the phrase leans upward or downward, one moment is the loud one, and it ends on
+a punchline. Each state has its own pools of gestures, so `--state joy` always
+sounds joyful but never the same twice.
+
+| State | Meaning |
+|---|---|
+| `greet` | hello there! |
+| `goodbye` | bye-bye |
+| `call` | hey, over here! |
+| `thanks` | thank you |
+| `sorry` | oh, sorry |
+| `love` | being petted |
+| `tickled` | giggling |
+| `joy` | happy |
+| `excited` | can hardly sit still |
+| `proud` | look what I did |
+| `celebrate` | hooray! |
+| `laugh` | laughing |
+| `amazed` | whoa! |
+| `playful` | come on, play! |
+| `content` | all is well |
+| `sing` | humming a tune |
+| `curious` | what is that? |
+| `question` | asking |
+| `confused` | huh? |
+| `thinking` | working on it |
+| `searching` | looking around |
+| `found` | there it is! |
+| `listening` | I'm listening |
+| `yes` | yes! |
+| `no` | no |
+| `ok` | got it |
+| `done` | finished! |
+| `error` | that did not work |
+| `sad` | sad |
+| `worried` | uh-oh |
+| `scared` | frightened |
+| `startled` | eek! |
+| `angry` | cross |
+| `grumpy` | grumbling |
+| `annoyed` | oh come on |
+| `impatient` | hurry up |
+| `bored` | nothing to do |
+| `shy` | bashful |
+| `ouch` | that hurt |
+| `dizzy` | after a tumble |
+| `wake` | waking up |
+| `sleepy` | tired |
+| `yawn` | yawning |
+| `sleep` | good night |
+| `power_on` | starting up |
+| `power_off` | shutting down |
+| `low_battery` | running out of power |
+| `lifted` | picked up |
+| `put_down` | back on the ground |
+| `walking` | on the move |
+| `effort` | pushing hard |
+| `alert` | attention! |
+| `scan` | scanning |
+| `chatter` | just talking |
+
+`--energy` works as for moods. File names start with `state_`:
+`state_joy_e050_s3.wav` is `--state joy --energy 0.5 --seed 3`.
+
 ## Moods
+
+The moods are the simpler, earlier phrases: two or three building blocks in a row.
 
 | Mood | What you hear |
 |---|---|
@@ -147,6 +221,7 @@ so everything you put there joins the rotation.
 ```python
 import droid_voice            # with this folder on the Python path
 
+audio = droid_voice.express("greet", seed=7)             # a lively phrase for a robot state
 audio = droid_voice.say("curious", seed=4, energy=0.7)   # numpy float array at droid_voice.SR
 audio = droid_voice.say("curious", seed=4, character={"grit": 1.4})   # optional character knobs
 droid_voice.write_wav("curious.wav", audio)

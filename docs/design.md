@@ -399,3 +399,34 @@ speaker with less rounded, full sound". Two measurable causes:
   knob now defaults to 0.4 (1 dB per octave above 2.5 kHz instead of 2.5), which
   leaves about -2 to -3 dB above 4 kHz, part of which is detail the listening
   test does not follow. Warmth 1 is the earlier, darker voice.
+
+
+## Addendum 2026-11-26: the composer and the state library
+
+With the voice final, what the owner still missed was the "pizzazz" of the
+original phrases. Measured on 46 reference clips against our mood phrases (same
+analysis for both; general statistics only, no sequences were taken):
+
+| | originals | our moods | composer |
+|---|---|---|---|
+| length | 0.86 s | 1.32 s | 0.89 s |
+| silent inside the phrase | 10 % | 19 % | 10 % |
+| sounds layered at once (of 5 bands) | 1.7 | 1.9 | 1.8 |
+| different textures per second | 11.0 | 9.1 | 10.7 |
+| note starts per second | 5.6 | 9.8 | 9.9 |
+
+So liveliness is not "more notes": the originals are short, hardly ever
+silent, and change texture constantly. `compose.py` builds phrases to those
+rules: opener, zero to three body gestures, punchline; each gesture of a
+different kind than the one before (bright, whistled, low, percussive, wide);
+gestures overlap by up to 45 %; a low sound often slips in under a bright one;
+the phrase leans up or down by a set number of semitones per gesture; one
+gesture (usually the last) is the loud one. Still open: our phrases start about
+twice as many notes per second as the originals - they are choppier.
+
+`STATES` holds 54 states (meaning, three gesture pools, count, spacing, lean,
+overall pitch shift, how often a low sound joins). `droid_voice.express(state,
+seed, energy, character)` renders one; `say()` accepts state names too. The
+gestures are the existing blocks and voices, unchanged, plus a few small
+helpers in `compose.py` made of the same notes (`_note`, `_notes`, `_slide`,
+`_trill`, `_pip`, `_low`, `_aah`, `_sigh`, `_buzz_note`).
