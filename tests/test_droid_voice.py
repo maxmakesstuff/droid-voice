@@ -571,10 +571,10 @@ def test_scores_hold_numbers_only():
 
 def test_walk_whines_at_668_hz_and_loops():
     walk = sys.modules["droid_voice.walk"]
-    y = walk.steps(_rng(1, air=0), 4)
+    y = walk.steps(_rng(1, air=0), 4, with_bed=False)
     assert abs(_peak_hz(y) - 680) < 45, _peak_hz(y)              # 668 Hz and the other foot 4 % higher
     assert _band_share(y, 500, 2500) > 0.8
-    bright = walk.steps(_rng(1), 4)
+    bright = walk.steps(_rng(1), 4, with_bed=False)
     assert _band_share(bright, 2600, 10000) > 3 * _band_share(y, 2600, 10000)     # the bright accent
     loop = droid_voice.walk_loop(300, 2, seed=1)
     assert len(loop) == round(4 * 0.3 * SR)
@@ -584,6 +584,23 @@ def test_walk_whines_at_668_hz_and_loops():
     assert 1.0 < _peak_hz(fast) / _peak_hz(slow) < 1.12            # faster = closer together, hardly higher
     step = droid_voice.walk_step(1, seed=3)
     assert 0.2 < len(step) / SR < 0.6
+    # the motor bed fills the gaps between steps
+    def quietest(y):
+        r = np.sqrt((y[:len(y) // 441 * 441].reshape(-1, 441) ** 2).mean(1))
+        return np.percentile(r, 10) / r.max()
+    assert quietest(walk.steps(_rng(2), 6)) > 0.08 > quietest(walk.steps(_rng(2), 6, with_bed=False))
+
+
+def test_turning_is_one_continuous_whine_at_the_resting_pitch():
+    walk = sys.modules["droid_voice.walk"]
+    y = walk.turn(_rng(1), 2.0)
+    assert abs(_peak_hz(y[SR // 4:-SR // 4]) - 600) < 60 or abs(_peak_hz(y[SR // 4:-SR // 4]) - 990) < 60
+    r = np.sqrt((y[SR // 4:-SR // 4][:66150 // 441 * 441].reshape(-1, 441) ** 2).mean(1))
+    assert r.min() > 0.12 * r.max()                                     # never falls silent
+    loop = droid_voice.turn_loop(2.0, seed=1)
+    assert len(loop) == 2 * SR and abs(np.abs(loop).max() - render.PEAK) < 0.01
+    hum = droid_voice.motor_bed_loop(2.0, seed=1)
+    assert len(hum) == 2 * SR and 0.1 < np.abs(hum).max() < 0.3
 
 
 if __name__ == "__main__":

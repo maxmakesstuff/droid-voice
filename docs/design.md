@@ -466,3 +466,22 @@ setting in as the whine peaks and outlasting it by ~0.1 s: 2.6-4.8 kHz at
 6.2-8 kHz at -14, 8-10 kHz at -19 to -23. It is built as shaped noise plus a
 note at 8.3 x the main partial, scaled by the `air` knob. A steady ~11 kHz
 line in the recording was taken for an artefact and left out.
+
+
+## Addendum 2026-11-26 (c): the motor bed and turning
+
+Two more things found in the walking recording after the owner missed "the
+motor-electrical hum" and noticed that turning sounds different.
+
+**The bed.** Between the steps the sound never drops to the ambient level:
+with the ambient spectrum of a quiet stretch removed, the steady part of the
+walking cycle carries 7-11 dB less energy (500 Hz - 8 kHz) than the loud part
+of a step, spread evenly from 500 Hz to 3 kHz and about 12 dB lower from 3 to
+8 kHz, with faint steady lines near 610, 996 and 1755 Hz. No regular loudness
+flutter was found in it. `walk.bed()` is shaped noise plus those three tones.
+
+**Turning.** While the robot turns on the spot there are no accented steps:
+the whine runs continuously at its resting pitch with lines near 600, 735,
+970-996, 1265-1308, 2350-2590, 3960-3995 and 5550-5880 Hz that waver by a few
+percent, its loudness swelling irregularly with a weak 0.33 s rhythm, over a
+bed about 4 dB stronger than when walking. `walk.turn()` builds that.

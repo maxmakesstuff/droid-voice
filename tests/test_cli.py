@@ -128,8 +128,8 @@ def test_all_writes_the_starter_set():
         r = run("--all", "--out", d)
         assert r.returncode == 0, r.stderr
         names = wavs(d)
-        assert len(names) == 20 * 3 + 34, len(names)
-        assert sum(n.startswith("block_") for n in names) == 34
+        assert len(names) == 20 * 3 + 35, len(names)
+        assert sum(n.startswith("block_") for n in names) == 35
 
 
 def test_list_names_everything():
@@ -227,7 +227,8 @@ def test_scores_and_walk():
         r = run("--walk", "--out", d)
         assert r.returncode == 0, r.stderr
         names = wavs(os.path.join(d, "walk"))
-        assert len(names) == 4 + 6 and "walk_loop_normal_360ms_s1.wav" in names and "walk_step_left_1.wav" in names
+        assert len(names) == 4 + 6 + 2 and "walk_loop_normal_360ms_s1.wav" in names and "walk_step_left_1.wav" in names
+        assert "turn_loop_4s_s1.wav" in names and "motor_bed_loop_4s_s1.wav" in names
         with wave.open(os.path.join(d, "walk", "walk_loop_normal_360ms_s1.wav")) as w:
             assert w.getnframes() == round(8 * 0.36 * w.getframerate())           # exactly 8 steps: it loops
         r = run("--walk-loop", "99", "--out", d)

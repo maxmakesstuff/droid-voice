@@ -925,8 +925,9 @@ BLOCKS = {
 
 
 def _register_walk():
-    from .walk import walk_block          # (walk.py builds on this module's helpers)
+    from .walk import turn_block, walk_block          # (walk.py builds on this module's helpers)
     BLOCKS["walk"] = walk_block
+    BLOCKS["turn"] = turn_block
 
 
 _register_walk()

@@ -308,14 +308,27 @@ docstring and design addendum 2026-11-26 (b). `step()` = whine (5 partials on
 2.6-10 kHz and a note at 8.3 x, scaled by `air`); `steps()` lays them every
 `step_ms`, alternating feet; `walk_loop()` wraps the tail for a seamless loop;
 `walk_step()` is one finished step for triggering per foot contact (the
-recommended way on a robot). Block `walk` = 8 steps for audition. The user's
+recommended way on a robot, together with `motor_bed_loop()` underneath).
+Blocks `walk` (8 steps) and `turn` (2 s) are for audition. The user's
 verdict on the first version: missing the "higher notes that give it a
 head-bobbing feel", duller than the original - answered with the accent; the
 accent. Second verdict: "a little crash at each of the walk sounds" - the
 accent had been built as a hiss; it is now high notes (overtones at 5, 6.8 and
 8.3 x) with only a breath of hiss. Third verdict: "the crash is out, but I
 hear a screech at each end" - the high notes outlasted the whine and trembled
-fast; they are now steadier, quieter and end with the whine. Not heard yet. If a
+fast; they are now steadier, quieter and end with the whine. Fourth verdict:
+"not perfectly there yet"; the user misses the "motor-electrical type of hum"
+of the original and noticed that turning (1:26 in the video) sounds different:
+only "the middle part", no accented steps. Measured and added: `bed()` - a
+steady motor noise between the steps, 7-11 dB below a step's loud part, with
+faint tones at 610/996/1755 Hz - and `turn()` / `turn_loop()` / block `turn`:
+a continuous wavering whine at the resting pitch (tones in `TURN_TONES`) that
+swells about three times a second over a stronger bed. `motor_bed_loop()` is
+the bed alone, to play under single triggered steps. Not heard yet. Open
+doubts: the bed was measured against a quiet stretch of the same video, so
+some of it may be crowd noise (if it sounds too hissy, lower `BED_LEVEL`); the
+turning tones above 1.2 kHz are faint and wavering in the original and only
+roughly matched. If a
 crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).
 
 ## Adding a sound - the checklist
