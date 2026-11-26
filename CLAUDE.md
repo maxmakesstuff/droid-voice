@@ -311,7 +311,10 @@ docstring and design addendum 2026-11-26 (b). `step()` = whine (5 partials on
 recommended way on a robot). Block `walk` = 8 steps for audition. The user's
 verdict on the first version: missing the "higher notes that give it a
 head-bobbing feel", duller than the original - answered with the accent; the
-accented version is not heard yet.
+accent. Second verdict: "a little crash at each of the walk sounds" - the
+accent had been built as a hiss; it is now high notes (overtones at 5, 6.8 and
+8.3 x) swelling in softly with only a breath of hiss. Not heard yet. If a
+crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).
 
 ## Adding a sound - the checklist
 
