@@ -140,7 +140,6 @@ def _walk(folder, seed, character, play=False):
     for name, ms in PACES:
         _write(folder, f"walk_loop_{name}_{round(ms)}ms_s{seed}{tag}.wav", dv.walk_loop(ms, 4, seed, character), play)
     _write(folder, f"turn_loop_4s_s{seed}{tag}.wav", dv.turn_loop(4.0, seed, character), play)
-    _write(folder, f"motor_bed_loop_4s_s{seed}{tag}.wav", dv.motor_bed_loop(4.0, seed, character), False)
     for take in range(1, 4):
         for side, label in ((0, "left"), (1, "right")):
             _write(folder, f"walk_step_{label}_{take}{tag}.wav", dv.walk_step(side, seed * 100 + take * 2 + side, character=character), False)
@@ -204,7 +203,7 @@ def main(argv=None):
                     help="the whole library: 5 takes (or --count) of every state, one folder per state")
     ap.add_argument("--block", help="render one building block on its own")
     ap.add_argument("--exact", metavar="NAME", help="play a written-down phrase (a score); 'all' for every score")
-    ap.add_argument("--walk", action="store_true", help="walking and turning: walk loops at four paces, single steps, a turning loop, the motor bed")
+    ap.add_argument("--walk", action="store_true", help="walking and turning: walk loops at four paces, single steps and a turning loop")
     ap.add_argument("--walk-loop", type=float, default=None, metavar="STEP_MS",
                     help="one seamless walking loop at this pace (150..800 ms per step)")
     ap.add_argument("--samples", action="store_true",

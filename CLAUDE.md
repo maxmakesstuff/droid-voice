@@ -308,7 +308,7 @@ docstring and design addendum 2026-11-26 (b). `step()` = whine (5 partials on
 2.6-10 kHz and a note at 8.3 x, scaled by `air`); `steps()` lays them every
 `step_ms`, alternating feet; `walk_loop()` wraps the tail for a seamless loop;
 `walk_step()` is one finished step for triggering per foot contact (the
-recommended way on a robot, together with `motor_bed_loop()` underneath).
+recommended way on a robot).
 Blocks `walk` (8 steps) and `turn` (2 s) are for audition. The user's
 verdict on the first version: missing the "higher notes that give it a
 head-bobbing feel", duller than the original - answered with the accent; the
@@ -329,7 +329,12 @@ now just the ambient noise that was in the room, sounds like a vacuum ... there
 is no bed. The motor warble is in the actual progression of the walk sound;
 keep the warble we now have, remove the noisy bed." Done: `bed()` is the three
 wavering tones only, no noise, here and under turning. LESSON: in this video
-any steady broadband energy is the room - never model it. Not heard yet. Open
+any steady broadband energy is the room - never model it. Sixth verdict: "now
+there is a weird ringing noise all the time. There is no bed noise (which that
+ringing is). We can only hear the actual walk sound." Done: nothing at all
+between the steps any more (`bed()` and `motor_bed_loop()` are deleted), also
+not under turning. LESSON: do not add anything continuous under the walk - the
+user has now rejected a noise floor and steady tones. Not heard yet. Open
 doubt: the turning tones above 1.2 kHz are faint and wavering in the original and only
 roughly matched. If a
 crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).
