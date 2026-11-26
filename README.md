@@ -229,7 +229,7 @@ Walking faster does not speed the sound up like a tape: the steps come closer
 together and get shorter, the pitch hardly moves. On a robot the best result
 comes from the single steps (`droid_voice.walk_step(side)`), one triggered at
 each foot contact - sound and feet then stay together at any speed - with the
-motor bed (`droid_voice.motor_bed_loop()`, the steady hum between the steps)
+soft warble that stays on between the steps (`droid_voice.motor_bed_loop()`)
 looping underneath while the robot moves. Turning on the spot has its own
 sound, one continuous wavering whine: `droid_voice.turn_loop()`.
 

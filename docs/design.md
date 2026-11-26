@@ -485,3 +485,8 @@ the whine runs continuously at its resting pitch with lines near 600, 735,
 970-996, 1265-1308, 2350-2590, 3960-3995 and 5550-5880 Hz that waver by a few
 percent, its loudness swelling irregularly with a weak 0.33 s rhythm, over a
 bed about 4 dB stronger than when walking. `walk.turn()` builds that.
+
+*Correction, same day:* the "bed" was wrong. By ear it was the room's ambient
+noise ("sounds like a vacuum"): a quiet stretch elsewhere in the recording is
+not a valid reference for the noise during walking. `bed()` now keeps only the
+three wavering tones - the warble that belongs to the walk - and no noise.

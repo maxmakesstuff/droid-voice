@@ -22,15 +22,15 @@ sound remained. What was measured:
 - the other foot's whine sits about 4 % higher and is a little softer
 - walking faster does not speed the sound up like a tape: the steps come closer
   together and get shorter; the pitch rises only a few percent
-- the motors never fall silent between steps: a steady bed of motor noise runs
-  underneath, 7-11 dB below the loud part of a step - even from 500 Hz to 3 kHz,
-  about 12 dB less from 3 to 8 kHz - with faint steady tones in it near 610, 996
-  and 1755 Hz (the whine's partials at their lower, resting pitch). Without it
-  the walk sounds like separate beeps; with it, like a machine that is running.
+- between the steps the whine does not quite stop: soft tones stay on at its
+  lower, resting pitch (near 610, 996 and 1755 Hz) and waver slowly - a warble
+  that belongs to the walk itself. (The recording also seemed to show a noise
+  floor between the steps; built in, it sounded like a vacuum cleaner - it was
+  the room, not the robot. There is no noise bed.)
 - turning on the spot is a different sound: no accented steps, but one
   continuous whine at the resting pitch - tones near 600, 735, 990, 1290, 2430,
   3990 and 5700 Hz that waver by a few percent - whose loudness swells loosely
-  about three times a second, over a bed some 4 dB stronger than when walking.
+  about three times a second.
 """
 import numpy as np
 
@@ -89,7 +89,7 @@ def step(v, step_ms=NORMAL_STEP_MS, side=0, level=1.0):
     return level * (0.72 if side else 1.0) * y
 
 
-BED_LEVEL = 0.19           # the bed's loudness against a step whose loud part peaks near 1 (about -9 dB)
+BED_LEVEL = 0.075          # how loud the warble between the steps is, against a step that peaks near 1
 TURN_TONES = ((1.0, 0.55), (1.225, 0.35), (1.65, 0.5), (2.15, 0.6), (4.05, 0.7), (6.65, 0.4), (9.5, 0.18))
 REST_HZ = 600.0            # the whine's resting pitch (0.9 x its pitch in a step)
 
@@ -104,16 +104,16 @@ def _seamless(make, N):
 
 
 def bed(v, N, strong=False):
-    """The steady motor noise under everything, `N` samples, at a loudness of 1
-    (root mean square). `strong` is the fuller version heard while turning."""
-    noise = _noise(v, N, ((700.0, 300.0, 0.6), (1100.0, 400.0, 0.7), (1700.0, 500.0, 1.0), (2500.0, 600.0, 1.0),
-                          (4000.0, 1200.0, 0.5), (6500.0, 1500.0, 0.42)))
-    noise = noise * breathe(v, N, 0.25, 9.0)
+    """The warble that runs on between the steps: three soft tones at the whine's
+    resting pitch (about 610, 996 and 1755 Hz) that waver slowly in pitch and
+    loudness. `N` samples at a loudness of 1 (root mean square). It is tones
+    only - an earlier version also had a noise floor measured from the
+    recording; that turned out to be the room, and sounded like a vacuum
+    cleaner. `strong` is kept for callers and changes nothing."""
     tones = np.zeros(N)
     for hz, a in ((610.0, 1.0), (996.0, 0.7), (1755.0, 0.5)):
         tones += a * np.sin(osc(hz * drift(v, N, 25.0, 3.0)) + v.tex.uniform(0.0, 6.28)) * breathe(v, N, 0.4, 5.0)
-    y = noise / np.sqrt((noise ** 2).mean()) + (0.25 if strong else 0.45) * tones / np.sqrt((tones ** 2).mean())
-    return y / np.sqrt((y ** 2).mean())
+    return tones / np.sqrt((tones ** 2).mean())
 
 
 def steps(v, count=8, step_ms=NORMAL_STEP_MS, loop=False, with_bed=True):
@@ -149,7 +149,7 @@ def turn(v, seconds=2.0, loop=False):
         rate = v.uniform(2.7, 3.3)
         swell = 0.55 + 0.45 * np.sin(2.0 * np.pi * rate * t + v.uniform(0.0, 6.28)) * breathe(v, M, 0.6, 2.0)
         y = saturate(y / max(np.abs(y).max(), 1e-9) * np.clip(swell, 0.12, 1.0), 0.7 * v.grit, bias=0.1)
-        return 0.6 * y + 1.6 * BED_LEVEL * bed(v, M, strong=True)
+        return 0.6 * y + BED_LEVEL * bed(v, M, strong=True)
 
     if loop:
         return _seamless(make, N)
@@ -188,7 +188,7 @@ def turn_loop(seconds=4.0, seed=None, character=None):
 
 
 def motor_bed_loop(seconds=4.0, seed=None, character=None, level_db=-12.0):
-    """The motor bed alone, as a seamless loop, already turned down to sit under
+    """The warble between the steps alone, as a seamless loop, already turned down to sit under
     single steps (`level_db` below full scale). On a robot that triggers
     `walk_step` per foot contact, play this on repeat for as long as it moves."""
     v = Voice(seed, **(character or {}))

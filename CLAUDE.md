@@ -323,11 +323,14 @@ only "the middle part", no accented steps. Measured and added: `bed()` - a
 steady motor noise between the steps, 7-11 dB below a step's loud part, with
 faint tones at 610/996/1755 Hz - and `turn()` / `turn_loop()` / block `turn`:
 a continuous wavering whine at the resting pitch (tones in `TURN_TONES`) that
-swells about three times a second over a stronger bed. `motor_bed_loop()` is
-the bed alone, to play under single triggered steps. Not heard yet. Open
-doubts: the bed was measured against a quiet stretch of the same video, so
-some of it may be crowd noise (if it sounds too hissy, lower `BED_LEVEL`); the
-turning tones above 1.2 kHz are faint and wavering in the original and only
+swells about three times a second. `motor_bed_loop()` is the between-steps
+warble alone, to play under single triggered steps. Fifth verdict: "the bed is
+now just the ambient noise that was in the room, sounds like a vacuum ... there
+is no bed. The motor warble is in the actual progression of the walk sound;
+keep the warble we now have, remove the noisy bed." Done: `bed()` is the three
+wavering tones only, no noise, here and under turning. LESSON: in this video
+any steady broadband energy is the room - never model it. Not heard yet. Open
+doubt: the turning tones above 1.2 kHz are faint and wavering in the original and only
 roughly matched. If a
 crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).
 
