@@ -313,7 +313,9 @@ verdict on the first version: missing the "higher notes that give it a
 head-bobbing feel", duller than the original - answered with the accent; the
 accent. Second verdict: "a little crash at each of the walk sounds" - the
 accent had been built as a hiss; it is now high notes (overtones at 5, 6.8 and
-8.3 x) swelling in softly with only a breath of hiss. Not heard yet. If a
+8.3 x) with only a breath of hiss. Third verdict: "the crash is out, but I
+hear a screech at each end" - the high notes outlasted the whine and trembled
+fast; they are now steadier, quieter and end with the whine. Not heard yet. If a
 crash remains, lower the hiss further (0.07 in `step()`) or the notes (0.16).
 
 ## Adding a sound - the checklist

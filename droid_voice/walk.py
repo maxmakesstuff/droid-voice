@@ -15,7 +15,9 @@ sound remained. What was measured:
   -10 dB around a note near 5.6 kHz, -14 dB at 6-8 kHz). Built as a hiss at
   those levels it sounded like a small crash on every step (the owner's ear),
   so it is built from high notes - overtones at 5, 6.8 and 8.3 x the whine -
-  swelling in softly, with only a breath of hiss. It is what makes the walk bob
+  with only a breath of hiss. They rise and fall with the loud part of the
+  whine and end with it: left ringing after the whine they sounded like a
+  screech at the end of every step. It is what makes the walk bob
   along instead of drone.
 - the other foot's whine sits about 4 % higher and is a little softer
 - walking faster does not speed the sound up like a tape: the steps come closer
@@ -30,7 +32,7 @@ from .render import PEAK, finish, warm
 PARTIALS = ((0.517, 0.30), (1.0, 1.0), (1.644, 0.70), (2.32, 0.40), (3.32, 0.62))
 MAIN_HZ = 668.0
 NORMAL_STEP_MS = 360.0
-ACCENT_TAIL_MS = 120.0
+ACCENT_TAIL_MS = 40.0
 PACES = (("slow", 450.0), ("normal", 360.0), ("brisk", 300.0), ("fast", 250.0))
 
 
@@ -68,13 +70,13 @@ def step(v, step_ms=NORMAL_STEP_MS, side=0, level=1.0):
     # the bright accent: sets in as the whine peaks, outlasts it. It is made of high *notes* (overtones of
     # the whine at about 3.3, 4.5 and 5.6 kHz) with only a breath of hiss - a loud hiss sounds like a crash.
     notes = np.zeros(N)
-    for ratio, a in ((5.0, 0.6), (6.8, 0.45), (8.3, 1.0)):
-        notes += a * np.sin(osc(ratio * f * drift(v, N, 30.0, 80.0)) + v.tex.uniform(0.0, 6.28)) * breathe(v, N, 0.5, 90.0)
+    for ratio, a in ((5.0, 1.0), (6.8, 0.5), (8.3, 0.6)):
+        notes += a * np.sin(osc(ratio * f * drift(v, N, 8.0, 25.0)) + v.tex.uniform(0.0, 6.28)) * breathe(v, N, 0.2, 20.0)
     hiss = _noise(v, N, ((3500.0, 800.0, 1.0), (5600.0, 450.0, 0.5), (7200.0, 900.0, 0.5), (9000.0, 900.0, 0.3)))
-    t_ms = (np.arange(N) - 0.56 * W) * 1000.0 / SR      # 0 where the whine starts to get loud
-    swell = np.clip(t_ms / 80.0, 0.0, 1.0) ** 2 * np.exp(-np.clip(t_ms - 0.36 * whine_ms, 0.0, None) / 50.0)
-    swell[-n(20.0):] *= np.linspace(1.0, 0.0, n(20.0))
-    y = y + min(v.air, 2.0) * swell * (0.16 * notes + 0.07 * hiss)
+    # they rise and fall together with the loud part of the whine and are gone when it is: high notes left
+    # ringing on their own after the whine sound like a screech
+    swell = np.interp(u, [0.0, 0.45, 0.62, 0.86, 1.0, 1.12], [0.0, 0.0, 1.0, 0.8, 0.12, 0.0]) ** 1.5
+    y = y + min(v.air, 2.0) * swell * (0.11 * notes + 0.05 * hiss)
     return level * (0.72 if side else 1.0) * y
 
 
